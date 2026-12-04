@@ -23,7 +23,7 @@ import {
   UsersIcon,
 } from "@/components/icons/lucide";
 import { pluralize } from "@/lib/utils";
-import { isPublicShellBypassPath } from "@/components/layout/app-shell-visibility";
+import { isPublicShellBypassPath, operationsStationHome } from "@/components/layout/app-shell-visibility";
 
 type NavItem = { name: string; href: string; icon: ReactNode };
 
@@ -62,6 +62,7 @@ export function AppShell({
   );
   const pathname = usePathname();
   const isPublicRoute = isPublicShellBypassPath(pathname);
+  const stationHome = operationsStationHome(pathname);
 
   // responsive + collapsible
   const [sidebarOpen, setSidebarOpen] = useState(false); // mobile
@@ -83,6 +84,28 @@ export function AppShell({
 
   if (isPublicRoute) {
     return <>{children}</>;
+  }
+
+  if (stationHome) {
+    return (
+      <div data-hq-shell className="agui-hq min-h-screen">
+        <header data-hq-header className="sticky top-0 z-20 border-b border-border bg-card text-[color:hsl(var(--fg-hsl))]">
+          <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+            <Link href={stationHome} className="inline-flex min-h-11 items-center gap-2 !text-[color:hsl(var(--fg-hsl))]">
+              <span aria-hidden="true" className="grid size-8 place-items-center rounded-lg bg-[hsl(var(--fg-hsl))] text-sm font-bold text-[color:hsl(var(--bg-hsl))]">A</span>
+              <span className="font-semibold">HQ Station</span>
+            </Link>
+            <div className="flex items-center gap-2 sm:gap-3">
+              <ThemeToggle className="size-11 p-0" />
+              {user && <Button asChild variant="ghost" className="min-h-11 !text-[color:hsl(var(--fg-hsl))]">
+                <Link href="/signout">Sign out</Link>
+              </Button>}
+            </div>
+          </div>
+        </header>
+        {children}
+      </div>
+    );
   }
 
   return (

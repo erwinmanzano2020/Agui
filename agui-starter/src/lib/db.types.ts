@@ -1712,6 +1712,31 @@ type TableDefinition<RowType, InsertType, UpdateType> = {
 type GenericTableDefinition = TableDefinition<any, any, any>;
 type GenericViewDefinition = ViewDefinition<any>;
 type GenericFunctionDefinition = FunctionDefinition<any, any>;
+
+export type OperationsReceivingDetails = {
+  source: "supplier_delivery" | "own_procurement";
+  supplier: string | null;
+  document: "dr" | "invoice" | "receipt" | "none";
+  reference_number: string | null;
+  notes: string | null;
+};
+
+export type OperationsCardMode = "item" | "brand" | "form" | "pack";
+export type OperationsCatalogGroup = {
+  id: string; department: string; category: string; name: string; card_by: OperationsCardMode;
+};
+
+export type OperationsPickerPayload = {
+  can_manage: boolean;
+  branches: { id: string; name: string }[];
+  products: {
+    id: string; name: string; sku: string | null; unit: string;
+    category: string; section: string; section_order: number; caption: string | null; brand?: string | null;
+    group_id?: string | null; department?: string | null; card_by?: OperationsCardMode | null;
+    form?: string | null; pack_format?: string | null; pack_size?: number | null; pack_unit?: string | null;
+    units: { code: string; label: string; whole: boolean; factor?: number }[];
+  }[];
+};
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 type ViewDefinition<RowType> = {
@@ -1899,6 +1924,148 @@ export interface Database {
       v_brand_owners: ViewDefinition<BrandOwnerViewRow>;
     };
     Functions: Record<string, GenericFunctionDefinition> & {
+      operations_get_hq_dispatch: FunctionDefinition<{ p_house: string },
+        OperationsPickerPayload & {
+          balances: { branch_id: string; house_item_id: string; unit: string; quantity: number }[];
+          destinations: { id: string; name: string }[];
+          people: { id: string; name: string; code: string | null }[];
+          releases: { id: string; branch: string; destination: string; released_at: string;
+            dispatcher?: string | null;
+            handoff: { prepared_by: string; checked_by: string; mode: "pickup" | "delivery"; to: string } | null;
+            lines: { name: string; display: string }[] }[];
+        }>;
+      operations_hq_device_setup: FunctionDefinition<{ p_house: string }, {
+        branches: { id: string; name: string }[];
+        people: { id: string; name: string; branch: string; enabled: boolean }[];
+        devices: { id: string; name: string; branch: string; paired: boolean; expires: string }[];
+      }>;
+      operations_create_hq_device: FunctionDefinition<{ p_house: string; p_branch: string; p_label: string }, string>;
+      operations_revoke_hq_device: FunctionDefinition<{ p_house: string; p_device: string }, boolean>;
+      operations_set_hq_dispatcher_pin: FunctionDefinition<{ p_house: string; p_employee: string; p_pin: string | null }, boolean>;
+      operations_pair_hq_device: FunctionDefinition<{ p_slug: string; p_code: string }, string | null>;
+      operations_get_hq_device: FunctionDefinition<{ p_slug: string; p_session: string },
+        (Database["public"]["Functions"]["operations_get_hq_dispatch"]["Returns"] & {
+          label: string; dispatchers: { id: string; name: string }[];
+        }) | null>;
+      operations_hq_device_release: FunctionDefinition<{
+        p_slug: string; p_session: string; p_dispatcher: string; p_pin: string; p_destination: string;
+        p_request: string; p_lines: { product: string; entries: Record<string, string> }[];
+        p_handoff: { prepared_by: string; checked_by: string; handoff_mode: "delivery" | "pickup"; handoff_to: string };
+      }, { status: "device" | "forbidden" | "locked" | "pin" } | { status: "released"; id: string }>;
+      operations_add_hq_destination: FunctionDefinition<{ p_house: string; p_name: string }, string>;
+      operations_release_hq_stock: FunctionDefinition<{
+        p_house: string; p_branch: string; p_destination: string; p_request: string;
+        p_lines: { product: string; entries: Record<string, string> }[];
+      }, string>;
+      operations_release_hq_stock_with_handoff: FunctionDefinition<{
+        p_house: string; p_branch: string; p_destination: string; p_request: string;
+        p_lines: { product: string; entries: Record<string, string> }[];
+        p_handoff: { prepared_by: string; checked_by: string; handoff_mode: "delivery" | "pickup"; handoff_to: string };
+      }, string>;
+      operations_delivery_suppliers: FunctionDefinition<{ p_house: string }, string[]>;
+      operations_receive_documented_delivery: FunctionDefinition<{
+        p_house: string; p_branch: string; p_request: string;
+        p_lines: { product: string; entries: Record<string, string> }[];
+        p_details: OperationsReceivingDetails;
+      }, { id: string; product_count: number }>;
+      operations_receive_delivery: FunctionDefinition<{
+        p_house: string; p_branch: string; p_request: string;
+        p_lines: { product: string; entries: Record<string, string> }[];
+      }, { id: string; product_count: number }>;
+      operations_inventory_deliveries: FunctionDefinition<{ p_house: string }, {
+        balances: { branch_id: string; house_item_id: string; branch_name: string; product_name: string; sku: string | null; unit: string; quantity: number }[];
+        deliveries: { id: string; received_at: string; branch_name: string; legacy: boolean; receiving_details: OperationsReceivingDetails | null;
+          lines: { id: string; product_name: string; unit: string; quantity: number; caption: string | null; entered_display: string | null }[];
+        }[];
+      }>;
+      operations_get_picker_settings: FunctionDefinition<{ p_house: string }, {
+        id: string; name: string; sku: string | null; base_unit: string; base_whole: boolean;
+        category: string | null; section: string | null; sort_order: number | null; caption: string | null;
+        group_id?: string | null; card_by?: OperationsCardMode | null;
+        edit_version?: string; name_editable?: boolean; brand?: string | null; form?: string | null;
+        pack_format?: string | null; pack_size?: string | null; pack_unit?: string | null;
+        units: { label: string; factor: string; whole: boolean }[];
+      }[]>;
+      operations_save_picker_settings: FunctionDefinition<{
+        p_house: string; p_product: string; p_category: string; p_section: string; p_order: number;
+        p_caption: string; p_base_whole: boolean; p_units: { label: string; factor: string; whole: boolean }[];
+      }, undefined>;
+      operations_get_picker: FunctionDefinition<{ p_house: string }, OperationsPickerPayload>;
+      operations_product_lifecycle: FunctionDefinition<{ p_house: string }, {
+        id: string; name: string; sku: string | null; section: string | null; category: string | null;
+        group_id: string | null; base_unit: string; archived: boolean; can_delete: boolean; processing_only: boolean;
+      }[]>;
+      operations_change_product_lifecycle: FunctionDefinition<{
+        p_house: string; p_product: string; p_action: "archive" | "restore" | "delete";
+      }, undefined>;
+      operations_get_processing: FunctionDefinition<{ p_house: string }, OperationsPickerPayload & {
+        templates: { id: string; name: string; output: string; materials: string[] }[];
+        people: { id: string; name: string; code: string | null }[];
+        history: { id: string; name: string; branch: string; posted_at: string; processors: string[];
+          lines: { product_name: string; quantity: number; unit: string; entered_display: string }[] }[];
+      }>;
+      operations_get_processing_work: FunctionDefinition<{ p_house: string },
+        import("./operations-processing.types").ProcessingData>;
+      operations_get_processing_held_stock: FunctionDefinition<{ p_house: string },
+        import("./operations-processing.types").HeldStock[]>;
+      operations_create_staged_processing_template: FunctionDefinition<{
+        p_house: string; p_name: string; p_output: string; p_materials: string[]; p_stages: string[];
+      }, string>;
+      operations_change_processing_work: FunctionDefinition<
+        import("./operations-processing.types").WorkRequest & { p_house: string }, number
+      >;
+      operations_create_processing_template: FunctionDefinition<{
+        p_house: string; p_name: string; p_output: string; p_materials: string[];
+      }, string>;
+      operations_set_processing_only: FunctionDefinition<{
+        p_house: string; p_product: string; p_enabled: boolean;
+      }, undefined>;
+      operations_post_processing: FunctionDefinition<{
+        p_house: string; p_branch: string; p_request: string; p_template: string;
+        p_inputs: { product: string; entries: Record<string, string> }[];
+        p_output: Record<string, string>; p_people: ({ id: string } | { name: string })[];
+      }, string>;
+      operations_get_catalog_groups: FunctionDefinition<{ p_house: string }, OperationsCatalogGroup[]>;
+      operations_update_catalog_group: FunctionDefinition<{ p_house: string; p_group: string; p_card_by: OperationsCardMode }, undefined>;
+      operations_create_catalog_variant: FunctionDefinition<{
+        p_house: string; p_request: string; p_info: Json; p_whole: boolean;
+        p_units: { label: string; factor: string; whole: boolean }[];
+      }, string>;
+      operations_edit_catalog_variant: FunctionDefinition<{
+        p_house: string; p_product: string; p_version: string; p_info: Json; p_whole: boolean;
+        p_units: { label: string; factor: string; whole: boolean }[];
+      }, string>;
+      operations_receive_units: FunctionDefinition<
+        { p_house: string; p_branch: string; p_product: string; p_entries: Record<string, string>; p_request: string },
+        { product_name: string; quantity: number; unit: string; entered_display: string }
+      >;
+      operations_inventory_with_units: FunctionDefinition<{ p_house: string }, {
+        balances: { branch_id: string; house_item_id: string; branch_name: string; product_name: string; sku: string | null; unit: string; quantity: number }[];
+        movements: { request_id: string; branch_name: string; product_name: string; unit: string; quantity: number; received_at: string; entered_display: string | null }[];
+      }>;
+      operations_add_product: FunctionDefinition<
+        { p_house: string; p_product: string; p_name: string; p_unit: string; p_sku: string | null },
+        string
+      >;
+      operations_get_receiving: FunctionDefinition<
+        { p_house: string },
+        {
+          can_manage: boolean;
+          branches: { id: string; name: string }[];
+          products: { id: string; name: string; sku: string | null; unit: string }[];
+        }
+      >;
+      operations_receive_stock: FunctionDefinition<
+        { p_house: string; p_branch: string; p_product: string; p_quantity: number; p_request: string },
+        { product_name: string; quantity: number; unit: string }
+      >;
+      operations_get_inventory: FunctionDefinition<
+        { p_house: string },
+        {
+          balances: { branch_id: string; house_item_id: string; branch_name: string; product_name: string; sku: string | null; unit: string; quantity: number }[];
+          movements: { request_id: string; branch_name: string; product_name: string; unit: string; quantity: number; received_at: string }[];
+        }
+      >;
       process_application: FunctionDefinition<
         { p_application_id: string; p_decider_entity_id: string },
         void

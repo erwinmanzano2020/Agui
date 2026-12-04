@@ -28,7 +28,7 @@ const TILE_DEFINITIONS: Record<SectionKey, TileDefinition> = {
   operations: {
     key: "operations",
     label: "Operations",
-    desc: "Store operations & POS",
+    desc: "Inventory & staff station",
     icon: <OpsIcon />,
   },
   cashiering: {
@@ -59,9 +59,10 @@ const TILE_DEFINITIONS: Record<SectionKey, TileDefinition> = {
 
 export const dynamic = "force-dynamic";
 
-export default async function CompanyLauncher({ params }: { params: { slug: string } }) {
+export default async function CompanyLauncher({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
   const [sections, uiConfig] = await Promise.all([
-    loadWorkspaceSectionsForSlug(params.slug),
+    loadWorkspaceSectionsForSlug(slug),
     loadUiConfig(),
   ]);
 
@@ -71,7 +72,7 @@ export default async function CompanyLauncher({ params }: { params: { slug: stri
 
   const hrEnabled = uiConfig.flags?.hr_enabled ?? true;
   const sectionMap = new Map(sections.sections.map((section) => [section.key, section]));
-  const workspaceLabel = sections.meta?.label ?? params.slug;
+  const workspaceLabel = sections.meta?.label ?? slug;
 
   const tiles = APP_ORDER.flatMap((key) => {
     const section = sectionMap.get(key);

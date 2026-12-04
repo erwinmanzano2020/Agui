@@ -1,0 +1,135 @@
+.frame {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.menu {
+  position: relative;
+  margin-left: auto;
+}
+
+.panels,
+.review {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.panel {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: hsl(var(--card-hsl));
+}
+
+.productTile[aria-pressed="true"] {
+  border-color: var(--hq-soft-border, #278265);
+  background: var(--hq-soft, hsl(var(--card-hsl)));
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 0.375rem;
+  border-top: 1px solid var(--border);
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: .5rem;
+  background: hsl(var(--bg-hsl));
+}
+
+.reviewContents {
+  width: min(100%, 48rem);
+  max-height: 100%;
+  align-self: start;
+  justify-self: center;
+}
+.receipt { margin-block: 1.25rem; }
+
+:global([data-hq-shell]):has(.frame) > :global([data-hq-header]),
+.page:has(.frame) > .standby {
+  display: none;
+}
+
+@media (min-width: 960px) and (min-height: 520px) {
+  :global([data-hq-shell]):has(.frame) {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  :global([data-hq-shell]):has(.frame) > :global([data-workspace-shell]) {
+    height: 100%;
+    max-width: 90rem;
+    padding: 0.625rem 1rem;
+  }
+
+  .page:has(.frame),
+  .frame {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .frame {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .header {
+    flex-wrap: nowrap;
+  }
+
+  .panels,
+  .review {
+    min-height: 0;
+    grid-template-columns: minmax(18rem, 1fr) minmax(0, 2fr);
+  }
+
+  .review {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .reviewSplit {
+    grid-template-columns: minmax(0, 32rem) minmax(0, 29rem);
+    justify-content: center;
+  }
+  .reviewSplit > .panel { min-height: 0; max-height: 100%; }
+
+  .picker {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .selected {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .panel > :not(.list) {
+    flex-shrink: 0;
+  }
+
+  .list {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+}
