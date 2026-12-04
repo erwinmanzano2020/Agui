@@ -51,7 +51,7 @@ export function MovementHistory({ root, filters, deliveries, releases, processin
     }))),
   ];
   const branchChoices = [...new Set(entries.map((entry) => entry.branch))].sort((a, b) => a.localeCompare(b));
-  const selectedKind = typeof filters.kind === "string" && Object.hasOwn(kinds, filters.kind) ? filters.kind : "";
+  const selectedKind = typeof filters.kind === "string" && Object.prototype.hasOwnProperty.call(kinds, filters.kind) ? filters.kind : "";
   const selectedBranch = typeof filters.branch === "string" && branchChoices.includes(filters.branch) ? filters.branch : "";
   const query = typeof filters.q === "string" ? filters.q.trim().slice(0, 120) : "";
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
