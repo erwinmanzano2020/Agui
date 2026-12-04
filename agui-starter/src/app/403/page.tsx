@@ -4,10 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 
 type ForbiddenPageProps = {
-  searchParams?: { dest?: string };
+  searchParams?: Promise<{ dest?: string | string[] }>;
 };
 
-function normalizeDest(raw?: string): string | null {
+function normalizeDest(raw?: string | string[]): string | null {
   if (typeof raw !== "string" || raw.length === 0) {
     return null;
   }
@@ -23,8 +23,8 @@ export const metadata = {
   title: "Not Authorized",
 };
 
-export default function ForbiddenPage({ searchParams }: ForbiddenPageProps) {
-  const dest = normalizeDest(searchParams?.dest);
+export default async function ForbiddenPage({ searchParams }: ForbiddenPageProps) {
+  const dest = normalizeDest((await searchParams)?.dest);
 
   return (
     <div className="flex min-h-[60vh] items-center justify-center px-6 py-12">

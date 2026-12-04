@@ -1,0 +1,36 @@
+import { notFound } from "next/navigation";
+import { requireAuth } from "@/lib/auth/require-auth";
+import { loadBusinessBySlug } from "@/lib/workspaces/server";
+import type { CatalogGroup, PickerSettings } from "../../../../types";
+import { ProductForm } from "../../new/product-form";
+
+export const dynamic = "force-dynamic";
+
+export default async function EditProduct({ params }: { params: Promise<{ slug: string; product: string }> }) {
+  const { slug, product: productId } = await params;
+  const inventory = `/company/${slug}/operations/inventory`;
+  const { supabase } = await requireAuth(`${inventory}/products/${productId}/edit`);
+  const house = await loadBusinessBySlug(slug);
+  if (!house) notFound();
+
+  const [catalog, groupList] = await Promise.all([
+    supabase.rpc("operations_get_picker_settings", { p_house: house.id }),
+    supabase.rpc("operations_get_catalog_groups", { p_house: house.id }),
+  ]);
+  if (catalog.error?.code === "42501" || groupList.error?.code === "42501") notFound();
+  if (catalog.error || groupList.error || !catalog.data || !groupList.data) throw new Error("Could not open product setup.");
+  const product = (catalog.data as PickerSettings[]).find((item) => item.id === productId);
+  if (!product) notFound();
+  if (!product.edit_version) throw new Error("Could not load the current product version.");
+  const groups = groupList.data as CatalogGroup[];
+
+  return <main className="mx-auto max-w-5xl space-y-5 py-6 font-sans">
+    <header className="space-y-1">
+      <p className="text-sm">{house.brand_name || house.name} · Inventory</p>
+      <h1 className="text-2xl font-semibold">Edit product</h1>
+      <p>{product.name}</p>
+    </header>
+    <ProductForm slug={slug} productId={productId} inventory={inventory} groups={groups}
+      initialGroup={groups.find((item) => item.id === product.group_id)} product={product} />
+  </main>;
+}

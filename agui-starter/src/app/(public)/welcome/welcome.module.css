@@ -1,0 +1,167 @@
+.screen {
+  --welcome-background: var(--surface);
+  --welcome-card: var(--card);
+  --welcome-text: var(--text);
+  --welcome-muted: var(--muted);
+  --welcome-border: var(--border);
+  --welcome-input-border: #849488;
+  --welcome-action: var(--agui-primary);
+  --welcome-action-hover: #243d2e;
+  --welcome-on-action: var(--agui-on-primary);
+  --welcome-link: #315640;
+  --welcome-error: #942b32;
+
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  background: var(--welcome-background);
+  color: var(--welcome-text);
+}
+
+:global(.dark) .screen {
+  --welcome-input-border: #819487;
+  --welcome-action-hover: #d1e7ce;
+  --welcome-link: #c4dfc1;
+  --welcome-error: #ffb5b6;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.25rem clamp(1rem, 4vw, 3rem);
+}
+
+.screen .themeToggle {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--welcome-border);
+  border-radius: .7rem;
+  background: var(--welcome-card);
+  color: var(--welcome-text);
+}
+
+.themeToggle > span {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.main {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  padding: 1rem 1rem clamp(2rem, 10vh, 6rem);
+}
+
+.card {
+  width: min(100%, 27rem);
+  padding: clamp(1.25rem, 5vw, 2rem);
+  border: 1px solid var(--welcome-border);
+  border-radius: 1.2rem;
+  background: var(--welcome-card);
+  box-shadow: 0 18px 60px color-mix(in srgb, var(--welcome-text) 9%, transparent);
+}
+
+.card h1 {
+  margin: 0 0 .5rem;
+  font-size: clamp(1.6rem, 5vw, 2rem);
+  line-height: 1.15;
+  letter-spacing: -.035em;
+  font-weight: 650;
+}
+
+.card p {
+  margin: 0;
+  color: var(--welcome-muted);
+  font-size: .95rem;
+  line-height: 1.55;
+}
+
+.address {
+  color: var(--welcome-text);
+  overflow-wrap: anywhere;
+}
+
+.form {
+  display: grid;
+  gap: .45rem;
+  margin-top: 1.5rem;
+}
+
+.form label {
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.form input {
+  min-height: 2.75rem;
+  width: 100%;
+  padding: .65rem .8rem;
+  border: 1px solid var(--welcome-input-border);
+  border-radius: .65rem;
+  background: var(--welcome-background);
+  color: var(--welcome-text);
+}
+
+.form input::placeholder {
+  color: var(--welcome-muted);
+  opacity: 1;
+}
+
+.primary {
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: 1.15rem;
+  padding: .6rem 1rem;
+  border-radius: .65rem;
+  background: var(--welcome-action);
+  color: var(--welcome-on-action);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--welcome-action-hover);
+}
+
+.primary:disabled, .secondary:disabled {
+  cursor: not-allowed;
+  opacity: .7;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem 1rem;
+  margin-top: 1rem;
+}
+
+.secondary, .accessLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--welcome-link);
+  font-size: .875rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+.secondary {
+  cursor: pointer;
+}
+
+.accessLink {
+  margin-top: .65rem;
+}
+
+.card .error {
+  margin-top: .75rem;
+  color: var(--welcome-error);
+}
+
+.screen :is(button, a, input):focus-visible {
+  outline: 2px solid var(--entry-focus);
+  outline-offset: 3px;
+}

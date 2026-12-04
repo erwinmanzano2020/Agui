@@ -1,5 +1,5 @@
 /* --- Tailwind v4 core --- */
-@import "tailwindcss";
+@import "tailwindcss" source("../");
 
 /* --- Design tokens (colors, light/dark, runtime) --- */
 @import "../styles/tokens.css";
@@ -9,6 +9,7 @@
 
 /* --- Launcher tile styles --- */
 @import "../styles/launcher.css";
+@import "./hq-station-theme.css";
 
 :root {
   --font-geist-sans: "Inter", "Helvetica Neue", Arial, sans-serif;

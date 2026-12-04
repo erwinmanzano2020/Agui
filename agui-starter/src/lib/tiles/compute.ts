@@ -54,7 +54,7 @@ const SECTION_DEFINITIONS: Record<WorkspaceSectionKey, { label: string; apps: st
     operations: {
       label: "Operations",
       apps: ["pos", "inventory", "purchasing"],
-      buildRoute: (slug) => (slug ? `/company/${slug}/operations/pos` : "/company"),
+      buildRoute: (slug) => (slug ? `/company/${slug}/operations/inventory` : "/company"),
     },
     cashiering: {
       label: "Cashiering",
