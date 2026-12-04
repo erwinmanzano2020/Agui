@@ -25,6 +25,8 @@ import {
 import { pluralize } from "@/lib/utils";
 import { isPublicShellBypassPath, operationsStationHome } from "@/components/layout/app-shell-visibility";
 
+import entryTheme from "@/styles/entry-theme.module.css";
+
 type NavItem = { name: string; href: string; icon: ReactNode };
 
 export function AppShell({
@@ -61,6 +63,9 @@ export function AppShell({
     [terms.alliance, terms.guild, terms.team]
   );
   const pathname = usePathname();
+  const isPersonalDashboard = pathname === "/me";
+  const isWorkspaceLauncher = /^\/company\/[^/]+\/?$/.test(pathname) && pathname.replace(/\/$/, "") !== "/company/new";
+  const usesEntryTheme = isPersonalDashboard || isWorkspaceLauncher;
   const isPublicRoute = isPublicShellBypassPath(pathname);
   const stationHome = operationsStationHome(pathname);
 
@@ -108,6 +113,28 @@ export function AppShell({
     );
   }
 
+  if (usesEntryTheme) {
+    return (
+      <div className={`${entryTheme.surface} min-h-dvh bg-background text-foreground`}>
+        <header className={entryTheme.topbar}>
+          <div className={entryTheme.topbarContent}>
+            <Link className={entryTheme.brand} href="/me" aria-label="Agui workspaces">
+              <span className={entryTheme.brandMark} aria-hidden="true">A</span>
+              <span>Agui</span>
+            </Link>
+            <div className="flex items-center gap-2">
+              <ThemeToggle className="size-11 p-0" />
+              {user && <Button asChild variant="ghost" className="min-h-11 px-3">
+                <Link href="/signout">Sign out</Link>
+              </Button>}
+            </div>
+          </div>
+        </header>
+        <main>{children}</main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex bg-background text-foreground transition-colors">
       {/* Sidebar (desktop) */}
@@ -145,11 +172,12 @@ export function AppShell({
 
         <nav className="flex-1 px-2 py-2 space-y-1">
           {nav.map((item) => {
-            const active = pathname === item.href;
+            const active = activeNav === item;
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={`group flex items-center gap-3 rounded-[var(--agui-radius)] px-3 py-2 text-sm transition-colors ${
                   active
                     ? "bg-[var(--agui-primary)] text-[var(--agui-on-primary)] shadow-soft"
@@ -200,11 +228,12 @@ export function AppShell({
             </div>
             <nav className="mt-3 space-y-1">
               {nav.map((item) => {
-                const active = pathname === item.href;
+                const active = activeNav === item;
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
+                    aria-current={active ? "page" : undefined}
                     onClick={() => setSidebarOpen(false)}
                     className={`flex items-center gap-3 rounded-[var(--agui-radius)] px-3 py-2 text-sm transition-colors ${
                       active

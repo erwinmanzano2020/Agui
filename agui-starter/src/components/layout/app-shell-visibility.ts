@@ -6,7 +6,7 @@ export function operationsStationHome(pathname: string | null): string | null {
 export function isPublicShellBypassPath(pathname: string | null): boolean {
   if (!pathname) return false;
 
-  if (pathname === "/") return true;
+  if (pathname === "/" || pathname === "/welcome" || pathname === "/signin") return true;
   if (pathname.startsWith("/apply") || pathname.startsWith("/auth/")) return true;
   if (/^\/hq-device\/[a-z0-9-]+\/?$/.test(pathname)) return true;
 
