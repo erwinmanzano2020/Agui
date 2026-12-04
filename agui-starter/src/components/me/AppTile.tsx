@@ -1,6 +1,3 @@
-// src/components/me/AppTile.tsx
-"use client";
-
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
@@ -10,7 +7,7 @@ export type AppTileProps = {
   title: string;
   desc?: string;
   icon?: ReactNode;
-  className?: string;
+  featured?: boolean;
   "data-testid"?: string;
 };
 
@@ -19,36 +16,28 @@ export default function AppTile({
   title,
   desc,
   icon,
-  className,
+  featured,
   ...rest
 }: AppTileProps) {
   return (
     <Link
       href={href}
       className={cn(
-        "group block rounded-2xl border p-4 md:p-5 shadow-sm hover:shadow-md transition-shadow bg-white/70 dark:bg-black/30",
-        "focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary",
-        className,
+        "group flex items-center gap-4 rounded-xl border bg-card p-4 text-card-foreground shadow-sm transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--entry-focus)] sm:p-5",
+        featured ? "border-[var(--entry-focus)]" : "border-border",
       )}
       {...rest}
     >
-      <div className="flex items-start gap-4">
-        <div className="mt-0.5">{icon}</div>
-        <div className="flex-1">
-          <div className="text-base md:text-lg font-semibold leading-tight">
-            {title}
-          </div>
-          {desc ? (
-            <div className="mt-1 text-sm text-muted-foreground">{desc}</div>
-          ) : null}
-        </div>
-        <div
-          aria-hidden
-          className="opacity-0 group-hover:opacity-100 transition-opacity"
-        >
-          →
-        </div>
-      </div>
+      {icon ? (
+        <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-lg bg-[color-mix(in_srgb,var(--agui-primary)_22%,var(--card))] [&_svg]:fill-current">
+          {icon}
+        </span>
+      ) : null}
+      <span className="min-w-0 flex-1">
+        <span className="block wrap-anywhere font-semibold underline-offset-4 group-hover:underline group-focus-visible:underline">{title}</span>
+        {desc ? <span className="mt-1 block text-sm text-muted-foreground">{desc}</span> : null}
+      </span>
+      <span aria-hidden="true" className="shrink-0 text-muted-foreground">→</span>
     </Link>
   );
 }

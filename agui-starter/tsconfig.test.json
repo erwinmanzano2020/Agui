@@ -16,7 +16,7 @@
     "skipLibCheck": true,
     "noEmit": false,
     "sourceMap": true,
-    "types": ["node"]
+    "types": ["node", "next"]
   },
   "include": [
     "src/**/*.ts",

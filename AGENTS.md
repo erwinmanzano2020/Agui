@@ -23,10 +23,10 @@ If a lower layer conflicts with a higher layer, stop and surface the conflict in
 ## Active Delivery Rule
 Agui is phase-based, and only one active phase may be worked on at a time.
 
-Current priority order (sequence unchanged):
-1. HR System (current active phase)
+Current phase status:
+1. HR System (paused phase)
 2. POS (paused phase)
-3. Operations
+3. Operations (sole active phase)
 4. Finance
 5. Growth and advanced systems
 
@@ -34,18 +34,19 @@ Phase transition note:
 - HR was the initial active phase.
 - HR reached the required stability checkpoint (recorded on 2026-03-31 UTC).
 - POS subsequently became active and progressed through merged PR #488.
-- By explicit owner decision, POS is paused after PR #488 and HR is reactivated as the sole active development phase for end-to-end MVP completion.
+- POS paused after PR #488 and HR resumed for end-to-end MVP hardening. On 2026-12-01, the owner paused HR, kept POS paused, and activated Operations.
 - The preserved POS checkpoint is POS-F3 Slice 12 Tender Intent runtime. POS code and frozen contracts must remain untouched unless a future explicit Roadmap/phase decision reactivates POS.
-- The first permitted HR task after the governance transition is a documentation/read-only current-state audit; the transition itself authorizes no HR runtime implementation.
+- The documentation/read-only HR current-state audit was the first permitted task after the governance transition and is retained as historical transition evidence.
+- HR Foundation Security Correction remains at its recorded checkpoint. The Roadmap authorizes the first Operations slice from staff receiving through the owner inventory view.
 
 ### Hard rules
 - Only the active phase may be worked on.
-- Only HR work may proceed while this phase decision remains current.
+- Only the bounded Operations work approved in the Roadmap may proceed.
 - No feature jumping.
 - No future-scope implementation unless the task explicitly authorizes shared foundation work.
 - No partial implementation “just to test” unless explicitly requested.
 
-POS, Operations, Finance, and later systems remain gated until an explicit future Roadmap/phase decision authorizes their own start or resumption.
+HR, POS, Finance, and later systems remain gated until an explicit future Roadmap phase decision authorizes their start or resumption.
 
 ---
 

@@ -1,0 +1,78 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { loadBusinessBySlug } from "@/lib/workspaces/server";
+import { cardModes, resolveCountingUnits, suggestedVariantName, type CountingUnitDraft } from "../../../catalog-guide";
+import type { CardMode } from "../../../types";
+
+export type ProductFormState = { error?: string };
+
+function refreshCatalog(slug: string) {
+  const root = `/company/${slug}/operations`;
+  for (const path of ["inventory", "inventory/products", "inventory/products/new", "inventory/picker-settings", "staff-station", "hq-station/send"]) {
+    revalidatePath(`${root}/${path}`);
+  }
+}
+
+export async function saveProduct(
+  slug: string, productId: string, version: string | null, _previous: ProductFormState, form: FormData,
+): Promise<ProductFormState> {
+  const fields = ["group_id","department","category","group","card_by","brand","form","pack_format","pack_size","pack_unit","unit","sku"] as const;
+  const info = Object.fromEntries(fields.map((field) => [field, String(form.get(field) ?? "").trim()])) as Record<typeof fields[number], string>;
+  const groupName = String(form.get("group_name") ?? info.group).trim();
+  const name = String(form.get("name") ?? "").trim() || suggestedVariantName(groupName, info);
+  if (!name || !info.unit || (!info.group_id && (!info.category || !info.group))) {
+    return { error: "Enter a category, product group and stock unit." };
+  }
+
+  const whole = form.get("stock_whole") === "on";
+  let rows: CountingUnitDraft[];
+  try {
+    const input: unknown = JSON.parse(String(form.get("unit_rows") ?? "[]"));
+    if (!Array.isArray(input) || input.length > 8 || !input.every((row) => row &&
+      typeof row.id === "string" && typeof row.label === "string" && typeof row.amount === "string" &&
+      typeof row.of === "string" && typeof row.whole === "boolean")) {
+      return { error: "Check the counting units." };
+    }
+    rows = input;
+  } catch {
+    return { error: "Check the counting units." };
+  }
+  const resolved = resolveCountingUnits(info.unit, whole, rows);
+  if (resolved.error) return { error: resolved.error };
+
+  const house = await loadBusinessBySlug(slug);
+  if (!house) return { error: "Workspace unavailable." };
+  const supabase = await createServerSupabaseClient();
+  const args = { p_house: house.id, p_info: { ...info, name }, p_whole: whole, p_units: resolved.units };
+  const { data, error } = version
+    ? await supabase.rpc("operations_edit_catalog_variant", { ...args, p_product: productId, p_version: version })
+    : await supabase.rpc("operations_create_catalog_variant", { ...args, p_request: productId });
+  if (error?.code === "42501") return { error: "Only workspace owners and managers can manage products." };
+  if (error?.code === "22023") return { error: error.message };
+  if (error?.code === "23505") {
+    return { error: error.message.includes("SKU") ? "That SKU is already used." : "That variant is already in this product group." };
+  }
+  if (error || !data) return { error: "Could not confirm the product save. Try again." };
+  refreshCatalog(slug);
+  if (version) {
+    revalidatePath(`/company/${slug}/operations/inventory/products/${productId}/edit`);
+    redirect(`/company/${slug}/operations/inventory/products?saved=1`);
+  }
+  redirect(`/company/${slug}/operations/inventory?productAdded=1`);
+}
+
+export async function updateProductGroup(slug: string, groupId: string, mode: CardMode): Promise<ProductFormState> {
+  if (!cardModes.some((item) => item.value === mode)) return { error: "Choose a card setting." };
+  const house = await loadBusinessBySlug(slug);
+  if (!house) return { error: "Workspace unavailable." };
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase.rpc("operations_update_catalog_group", {
+    p_house: house.id, p_group: groupId, p_card_by: mode,
+  });
+  if (error) return { error: "Could not save this group's card setting." };
+  refreshCatalog(slug);
+  return {};
+}

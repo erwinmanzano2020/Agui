@@ -21,6 +21,7 @@ const PUBLIC_PATHS: (string | RegExp)[] = [
   /^\/api\/lookup\/resolve$/,        // new lookup API
   /^\/api\/identifiers\/link$/,      // allow POST; RLS guards auth/GM
   /^\/company\/[^/]+\/kiosk(?:\/.*)?$/,
+  /^\/hq-device\/[a-z0-9-]+\/?$/,
   /^\/api\/kiosk\/(?:ping|scan|sync)$/,
   /^\/api\/hr\/kiosk\/(?:ping|scan|sync|verify)$/,
   // Next.js runtime/asset paths

@@ -7,13 +7,20 @@ import { themeToCssVars } from "@/lib/theme-css";
 
 export type ThemeMode = "light" | "dark";
 const STORAGE_KEY = "agui:theme";
+const LEGACY_STORAGE_KEY = "agui-theme";
+const CHANGE_EVENT = "agui:theme";
+const SYSTEM_DARK = "(prefers-color-scheme: dark)";
 
 /** Read initial mode from localStorage or prefers-color-scheme */
 export function getInitialMode(): ThemeMode {
   if (typeof window === "undefined") return "light";
-  const stored = window.localStorage.getItem(STORAGE_KEY);
-  if (stored === "light" || stored === "dark") return stored;
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  try {
+    const saved = window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {
+    // Storage may be disabled.
+  }
+  return window.matchMedia?.(SYSTEM_DARK).matches ? "dark" : "light";
 }
 
 function applyMode(mode: ThemeMode) {
@@ -24,8 +31,33 @@ function applyMode(mode: ThemeMode) {
 
 /** Public helper so UI can flip/persist the mode */
 export function setThemeMode(mode: ThemeMode) {
-  window.localStorage.setItem(STORAGE_KEY, mode);
+  try {
+    window.localStorage.setItem(STORAGE_KEY, mode);
+  } catch {
+    // Still apply the selection for this page.
+  }
   applyMode(mode);
+  window.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: { mode } }));
+}
+
+export function subscribeToThemeMode(onMode: (mode: ThemeMode) => void) {
+  const media = window.matchMedia?.(SYSTEM_DARK);
+  const onSystemChange = () => onMode(getInitialMode());
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === STORAGE_KEY || event.key === LEGACY_STORAGE_KEY || event.key === null) {
+      onMode(getInitialMode());
+    }
+  };
+  const onToggle = (event: Event) => onMode((event as CustomEvent<{ mode: ThemeMode }>).detail.mode);
+
+  window.addEventListener("storage", onStorage);
+  window.addEventListener(CHANGE_EVENT, onToggle);
+  media?.addEventListener?.("change", onSystemChange);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(CHANGE_EVENT, onToggle);
+    media?.removeEventListener?.("change", onSystemChange);
+  };
 }
 
 type ThemeProviderProps = PropsWithChildren<{ theme?: ThemeConfig }>;
@@ -40,13 +72,7 @@ export default function ThemeProvider({ theme, children }: ThemeProviderProps) {
   // Dark/light bootstrap + cross-tab sync
   useEffect(() => {
     applyMode(getInitialMode());
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEY && (e.newValue === "light" || e.newValue === "dark")) {
-        applyMode(e.newValue);
-      }
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    return subscribeToThemeMode(applyMode);
   }, []);
 
   // Apply **brand** variables from ThemeConfig (safe across light/dark)

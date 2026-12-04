@@ -7,16 +7,13 @@
 - HR execution-aligned plan: [`docs/hr/hr-master-plan-expanded.md`](../../docs/hr/hr-master-plan-expanded.md)
 
 ## Current System Phase (Canonical)
-- Active system: **HR System — end-to-end MVP** (sole active development phase)
-- Execution mode: documentation/read-only HR current-state audit first; no HR runtime implementation is authorized by this phase record
-- Phase activation note: by explicit owner decision, HR is reactivated after POS paused at merged PR #488
-- POS is paused, not abandoned. Its preserved checkpoint is **POS-F3 Slice 12 Tender Intent runtime** from merged PR #488.
-- No further POS definition, planning, runtime, native application, offline-sync, or hardware-integration work is authorized while HR remains active. Future POS ideas may be logged without interrupting HR, and POS may resume only through a later explicit Roadmap/phase decision.
-- Future systems remain gated
-- Phase-based execution discipline remains in force (one active phase at a time)
+- On 2026-12-01 the owner paused HR, kept POS paused, and activated Operations as the sole active delivery phase.
+- On 2026-12-04 the owner approved the verified private HQ Station pilot for production. Scope covers workspace entry, Inventory, Receive Stock, Processing, Send Stock, and online paired devices for record-only releases.
+- The [Operations plan](../../docs/agui/operations-inventory-staff-station-future-scope.md) records the workspace and device limits and local and hosted checks.
+- POS remains paused at **POS-F3 Slice 12 Tender Intent runtime** from merged PR #488. Finance and Growth remain gated.
 
 ## HR Track Status
-- HR-0 to HR-3.5: **implemented baseline, hardening-active**
+- HR-0 to HR-3.5: **implemented baseline, hardening paused**
 - Historical checkpoint claim: HR was assessed as functionally complete at the then-approved MVP implementation baseline; the reactivated phase's required current-state audit must verify whether the intended lifecycle is complete end to end
 - Remaining work is focused on:
   - regression depth
@@ -26,11 +23,9 @@
 - Historical posture: HR was treated as undergoing stabilization rather than awaiting feature completion; this is evidence for the audit, not a current completeness determination
 
 ## Current Execution Focus
-- perform a documentation/read-only HR current-state audit against the HR Master Plan and actual runtime
-- preserve scope-first/no-leak, tenancy, identity, and frozen-contract guardrails during HR re-entry
-- do not infer end-to-end HR completeness from the historical stability checkpoint
-- preserve the merged PR #488 POS checkpoint without further POS work
-- keep POS/Operations/Finance/Growth gated until later explicit phase decisions authorize their resumption or start
+- Release the owner-approved Operations HQ Station slice with the verified catalog, inventory and device migrations.
+- Preserve the existing HR and POS checkpoints and their frozen contracts.
+- Keep Finance, Growth, offline device sync, and connected destination receiving outside this release.
 
 ## HR Stability Gate (Satisfied; POS Unlock Recorded)
 HR can be considered stable enough to move forward **only** when:

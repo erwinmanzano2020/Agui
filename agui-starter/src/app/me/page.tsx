@@ -3,29 +3,15 @@ import { redirect } from "next/navigation";
 
 import AppTile from "@/components/me/AppTile";
 import { BizIcon } from "@/components/me/icons";
-import TileGrid from "@/components/me/TileGrid";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { loadTilesForCurrentUser } from "@/lib/tiles/server";
-import type { HomeTile, WorkspaceSections } from "@/lib/tiles/types";
+import type { HomeTile } from "@/lib/tiles/types";
+import entryTheme from "@/styles/entry-theme.module.css";
 
-function workspaceRouteFromSections(workspaces: WorkspaceSections[], businessId: string): string | null {
-  const workspace = workspaces.find((entry) => entry.businessId === businessId);
-  if (!workspace) {
-    return null;
-  }
-  const slug = workspace.meta?.slug ?? workspace.businessId;
-  return slug ? `/company/${slug}` : null;
-}
+type ShortcutTile = Exclude<HomeTile, { kind: "workspace" }>;
 
-function routeForTile(tile: HomeTile, workspaces: WorkspaceSections[]): string {
+function routeForTile(tile: ShortcutTile): string {
   switch (tile.kind) {
-    case "workspace": {
-      const route = workspaceRouteFromSections(workspaces, tile.businessId);
-      if (route) {
-        return route;
-      }
-      return `/company/${tile.businessId}`;
-    }
     case "loyalty-pass":
       return `/passes/member?businessId=${encodeURIComponent(tile.businessId)}`;
     case "marketplace":
@@ -41,17 +27,16 @@ function routeForTile(tile: HomeTile, workspaces: WorkspaceSections[]): string {
   }
 }
 
-function TileCard({ tile, href }: { tile: HomeTile; href: string }) {
+function TileCard({ tile, href }: { tile: ShortcutTile; href: string }) {
   return (
     <Link
       href={href}
-      className="group rounded-2xl border border-border bg-white p-4 transition hover:border-primary/40 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+      className="rounded-xl border border-border bg-card p-4 text-card-foreground transition-shadow hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
     >
       <div className="text-base font-medium text-foreground">
         {tile.label}
       </div>
       <div className="text-xs uppercase tracking-wide text-muted-foreground">
-        {tile.kind === "workspace" && "Workspace"}
         {tile.kind === "loyalty-pass" && "Loyalty"}
         {tile.kind === "marketplace" && "Marketplace"}
         {tile.kind === "inbox" && "Inbox"}
@@ -72,33 +57,51 @@ export default async function MePage() {
 
   const tiles = await loadTilesForCurrentUser();
   const user = data.user;
+  const shortcuts = tiles.home.filter((tile) => tile.kind !== "workspace");
 
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-col gap-8 p-6">
+    <div className={entryTheme.page}>
       <header className="space-y-2">
-        <h1 className="text-3xl font-semibold text-foreground">Welcome back</h1>
-        <p className="text-sm text-muted-foreground">
-          Signed in as <span className="font-medium">{user.email}</span>
-        </p>
+        <h1 className={entryTheme.title} id="workspaces-heading">Workspaces</h1>
+        <p className="break-words text-sm text-muted-foreground">{user.email}</p>
       </header>
 
-      <section className="space-y-3">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">Home</h2>
-          <p className="text-sm text-muted-foreground">Quick entry points across your memberships and workspaces.</p>
-        </div>
-        {tiles.home.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-border p-6 text-sm text-muted-foreground">
-            No tiles available yet. Check back after joining a business or loyalty program.
-          </div>
+      <section className="space-y-3" aria-labelledby="workspaces-heading">
+        {tiles.workspaces.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-border p-5 text-sm text-foreground/75">
+            No workspaces linked yet.
+          </p>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {tiles.home.map((tile) => (
-              <TileCard key={`${tile.kind}-${"businessId" in tile ? tile.businessId : tile.label}`} tile={tile} href={routeForTile(tile, tiles.workspaces)} />
-            ))}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {tiles.workspaces.map((workspace) => {
+              const workspaceLabel = workspace.meta?.label ?? workspace.businessId;
+              const workspaceSlug = workspace.meta?.slug ?? workspace.businessId;
+
+              return (
+                <AppTile
+                  key={workspace.businessId}
+                  href={`/company/${workspaceSlug}`}
+                  title={workspaceLabel}
+                  desc="Open workspace"
+                  icon={<BizIcon />}
+                  data-testid={`workspace-${workspaceSlug}`}
+                />
+              );
+            })}
           </div>
         )}
       </section>
+
+      {shortcuts.length > 0 ? (
+        <section className="space-y-3" aria-labelledby="shortcuts-heading">
+          <h2 id="shortcuts-heading" className="text-lg font-semibold">Shortcuts</h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {shortcuts.map((tile) => (
+              <TileCard key={`${tile.kind}-${"businessId" in tile ? tile.businessId : tile.label}`} tile={tile} href={routeForTile(tile)} />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {tiles.marketplace ? (
         <section className="space-y-2">
@@ -114,37 +117,6 @@ export default async function MePage() {
         </section>
       ) : null}
 
-      <section className="space-y-3">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">Employment / Business</h2>
-          <p className="text-sm text-muted-foreground">Choose which workspace to open.</p>
-        </div>
-
-        {tiles.workspaces.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-border p-6 text-sm text-muted-foreground">
-            No workspaces linked yet.
-          </div>
-        ) : (
-          <TileGrid className="md:!grid-cols-2 lg:!grid-cols-3">
-            {tiles.workspaces.map((workspace) => {
-              const workspaceLabel = workspace.meta?.label ?? workspace.businessId;
-              const workspaceSlug = workspace.meta?.slug ?? workspace.businessId;
-              const href = `/company/${workspaceSlug}`;
-
-              return (
-                <AppTile
-                  key={workspace.businessId}
-                  href={href}
-                  title={workspaceLabel}
-                  desc="Open workspace apps"
-                  icon={<BizIcon />}
-                  data-testid={`workspace-${workspaceSlug}`}
-                />
-              );
-            })}
-          </TileGrid>
-        )}
-      </section>
-    </main>
+    </div>
   );
 }
