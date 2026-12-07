@@ -1786,6 +1786,11 @@ export interface Database {
         p_house: string; p_branch: string; p_request: string;
         p_lines: { product: string; entries: Record<string, string> }[];
       }, { id: string; product_count: number }>;
+      operations_imported_hq_history: FunctionDefinition<{ p_house: string }, {
+        key: string; reference: string; kind: "receive" | "send" | "processing"; title: string;
+        branch: string; at: string; businessDate: string; detail: string | null;
+        items: { name: string; amount: string }[];
+      }[]>;
       operations_inventory_deliveries: FunctionDefinition<{ p_house: string }, {
         balances: { branch_id: string; house_item_id: string; branch_name: string; product_name: string; sku: string | null; unit: string; quantity: number }[];
         deliveries: { id: string; received_at: string; branch_name: string; legacy: boolean; receiving_details: OperationsReceivingDetails | null;

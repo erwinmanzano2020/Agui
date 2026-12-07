@@ -6,11 +6,12 @@ import { describeReceivingDetails } from "../receiving-details";
 import { stationControl, stationPrimary, stationSecondary } from "../station-controls";
 
 type Delivery = Database["public"]["Functions"]["operations_inventory_deliveries"]["Returns"]["deliveries"][number];
+type ImportedMovement = Database["public"]["Functions"]["operations_imported_hq_history"]["Returns"][number];
 export type MovementFilters = { kind?: string; branch?: string; q?: string };
 type Kind = "receive" | "send" | "processing";
 type Entry = {
   key: string; reference: string; kind: Kind; title: string; branch: string; at: string;
-  detail?: string; note?: string; items: { name: string; amount: string }[];
+  detail?: string; note?: string; businessDate?: string; imported?: boolean; items: { name: string; amount: string }[];
 };
 const kinds = { receive: "Receive", send: "Send", processing: "Processing" };
 const actions: Record<WorkAction, string> = {
@@ -19,11 +20,16 @@ const actions: Record<WorkAction, string> = {
 };
 const time = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" });
 
-export function MovementHistory({ root, filters, deliveries, releases, processing }: {
-  root: string; filters: MovementFilters; deliveries: Delivery[]; releases: HQDispatch["releases"]; processing: ProcessingData;
+const businessDay = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeZone: "Asia/Manila" });
+
+export function MovementHistory({ root, filters, deliveries, releases, processing, imported }: {
+  root: string; filters: MovementFilters; deliveries: Delivery[]; releases: HQDispatch["releases"]; processing: ProcessingData; imported: ImportedMovement[];
 }) {
   const branches = new Map(processing.branches.map((branch) => [branch.id, branch.name]));
   const entries: Entry[] = [
+    ...imported.map((entry): Entry => ({
+      ...entry, key: `vvs/${entry.key}`, detail: entry.detail ?? undefined, imported: true,
+    })),
     ...deliveries.map((entry): Entry => ({
       key: `receive/${entry.legacy}/${entry.id}`, reference: entry.id, kind: "receive",
       title: entry.legacy ? "Stock received" : "Delivery received", branch: entry.branch_name, at: entry.received_at,
@@ -60,7 +66,7 @@ export function MovementHistory({ root, filters, deliveries, releases, processin
     const searchText = [entry.reference, entry.title, entry.branch, entry.detail, entry.note,
       ...entry.items.flatMap((line) => [line.name, line.amount])].join(" ").toLowerCase();
     return words.every((word) => searchText.includes(word));
-  }).sort((a, b) => b.at.localeCompare(a.at));
+  }).sort((a, b) => (b.businessDate ?? businessDay.format(new Date(b.at))).localeCompare(a.businessDate ?? businessDay.format(new Date(a.at))) || b.at.localeCompare(a.at));
 
   return <section id="movement-history" aria-labelledby="movement-heading" className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
     <h2 id="movement-heading" className="text-xl font-semibold">Movement history</h2>
@@ -91,11 +97,12 @@ export function MovementHistory({ root, filters, deliveries, releases, processin
           <summary className="min-h-11 cursor-pointer rounded-lg px-1">
             <span className="font-semibold">{entry.title}</span>
             <span className="mt-1 block text-sm text-muted-foreground">
-              {kinds[entry.kind]} · {entry.branch} · <time dateTime={entry.at}>{time.format(new Date(entry.at))}</time>
-              {" · "}<span className="font-mono">{entry.reference.slice(0, 8).toUpperCase()}</span>
+              {kinds[entry.kind]} · {entry.branch} · <time dateTime={entry.businessDate ?? entry.at}>{entry.businessDate ?? time.format(new Date(entry.at))}</time>
+              {" · "}<span className="font-mono">{entry.imported ? entry.reference : entry.reference.slice(0, 8).toUpperCase()}</span>
             </span>
           </summary>
           <div className="space-y-2 px-1 py-2">
+            {entry.imported && <p className="text-sm text-muted-foreground">Imported from VVS Staff Station</p>}
             {entry.detail && <p className="break-words text-sm">{entry.detail}</p>}
             {entry.note && <p className="whitespace-pre-wrap break-words text-sm">{entry.note}</p>}
             <ul className="space-y-1">{entry.items.map((line, index) =>
