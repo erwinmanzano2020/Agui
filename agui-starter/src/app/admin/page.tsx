@@ -1,15 +1,22 @@
-import { requireGM } from "@/lib/identity/entity";
+import { notFound } from "next/navigation";
+
+import { createServerSupabaseClient } from "@/lib/supabase/server";
+
+import PlanLimitsForm from "./plan-limits-form";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
-  await requireGM();
+  const client = await createServerSupabaseClient();
+  const { data, error } = await client.rpc("manage_plan_limits", {});
+  if (error?.code === "42501") notFound();
+
   return (
-    <div className="space-y-3">
-      <h1 className="text-xl font-semibold">Game Master Console</h1>
-      <p className="text-sm text-muted-foreground">
-        You have platform role <code>game_master</code>. From here we’ll add seeds, flags, and org tools.
-      </p>
-    </div>
+    <main className="mx-auto max-w-3xl space-y-5 p-5 font-sans">
+      <h1 className="text-3xl font-semibold">Platform Admin</h1>
+      {data
+        ? <PlanLimitsForm defaults={data} />
+        : <p role="alert">We couldn’t load plan limits. Refresh this page to try again.</p>}
+    </main>
   );
 }

@@ -7,469 +7,100 @@ import * as identity from "@/lib/identity/entity-server";
 import * as policy from "@/lib/policy/server";
 import * as supabaseServer from "@/lib/supabase/server";
 import * as supabaseService from "@/lib/supabase-service";
-import * as guilds from "@/lib/guilds/server";
-
-import * as employment from "../employment";
 import { createBusinessWizard } from "../actions";
 
-type SupabaseMockOptions = {
-  houseInsertError?: unknown;
-  existingGuildId?: string | null;
-  membershipGuildId?: string | null;
-  membershipGuildSlug?: string | null;
-  membershipHouseId?: string | null;
-};
+const input = { name: "Test Grocery", slug: "test-grocery", businessType: "grocery" };
 
-type SupabaseMockState = {
-  houseInserts: Record<string, unknown>[];
-  branchInserts: Record<string, unknown>[];
-  roleAssignments: Record<string, unknown>[];
-  guildInserts: Record<string, unknown>[];
-  slugChecks: { table: string; slug: string }[];
-  guildLookups: string[];
-  membershipLookups: string[];
-};
-
-type MaybeSingleResult = { data: unknown; error: unknown };
-
-type SelectChain = {
-  eq: (column: string, value: unknown) => {
-    maybeSingle?: () => Promise<MaybeSingleResult>;
-    order?: (_column: string, _opts?: Record<string, unknown>) => {
-      limit: (_count: number) => { maybeSingle: () => Promise<MaybeSingleResult> };
+function setup(options: {
+  allowed?: boolean;
+  existingSlug?: boolean;
+  error?: { code: string; message: string };
+} = {}) {
+  const rpc = mock.fn(async (name: string, args: Record<string, unknown>) => {
+    assert.equal(name, "create_business_with_plan");
+    assert.equal(typeof args.p_account, "string");
+    return {
+      data: options.error ? null : { id: "house-1", branchId: "branch-1", employmentId: "employment-1", roleId: "role-1" },
+      error: options.error ?? null,
     };
-  };
-  order?: (_column: string, _opts: Record<string, unknown>) => {
-    limit: (_count: number) => { maybeSingle: () => Promise<MaybeSingleResult> };
-  };
-  maybeSingle?: () => Promise<MaybeSingleResult>;
-};
-
-type InsertChain = {
-  select: (_columns: string) => { maybeSingle: () => Promise<MaybeSingleResult> };
-};
-
-type SupabaseMock = {
-  auth: {
-    getUser: () => Promise<{ data: { user: { id: string } } | null; error: unknown }>;
-  };
-  from: (table: string) => unknown;
-};
-
-function createSupabaseMock(options: SupabaseMockOptions = {}): { supabase: SupabaseMock; state: SupabaseMockState } {
-  const state: SupabaseMockState = {
-    houseInserts: [],
-    branchInserts: [],
-    roleAssignments: [],
-    guildInserts: [],
-    slugChecks: [],
-    guildLookups: [],
-    membershipLookups: [],
-  };
-
-  const supabase: SupabaseMock = {
-    auth: {
-      async getUser() {
-        return { data: { user: { id: "user-1" } }, error: null };
-      },
-    },
+  });
+  const service = {
+    rpc,
     from(table: string) {
-      if (table === "guilds") {
-        return {
-          select() {
-            return {
-              eq(column: string, value: unknown) {
-                state.guildLookups.push(String(value));
-                return {
-                  async maybeSingle() {
-                    if (options.existingGuildId === null && column === "slug") {
-                      return { data: null, error: null };
-                    }
-
-                    if (column === "id" && options.membershipGuildId) {
-                      return {
-                        data: { id: options.membershipGuildId, slug: options.membershipGuildSlug ?? "member-guild" },
-                        error: null,
-                      } satisfies MaybeSingleResult;
-                    }
-
-                    return { data: { id: options.existingGuildId ?? "guild-1", slug: value }, error: null };
-                  },
-                };
-              },
-              order() {
-                return {
-                  limit() {
-                    return {
-                      async maybeSingle() {
-                        if (options.existingGuildId === null) {
-                          return { data: null, error: null };
-                        }
-                        return { data: { id: options.existingGuildId ?? "guild-1", slug: "guild-1" }, error: null };
-                      },
-                    };
-                  },
-                };
-              },
-            } satisfies SelectChain;
-          },
-          insert(values: Record<string, unknown>) {
-            state.guildInserts.push(values);
-            return {
-              select() {
-                return {
-                  async maybeSingle() {
-                    const slug = typeof values.slug === "string" ? values.slug : "guild-created";
-                    return { data: { ...(values ?? {}), id: "guild-created", slug }, error: null };
-                  },
-                };
-              },
-            } satisfies InsertChain;
-          },
-        };
-      }
-
-      if (table === "houses") {
-        return {
-          select() {
-            return {
-              eq(column: string, value: unknown) {
-                if (column === "slug") {
-                  state.slugChecks.push({ table: "houses", slug: String(value) });
-                  return {
-                    async maybeSingle() {
-                      return { data: null, error: null };
-                    },
-                  };
-                }
-
-                if (column === "id") {
-                  return {
-                    async maybeSingle() {
-                      if (!options.membershipGuildId) {
-                        return { data: null, error: null };
-                      }
-                      return {
-                        data: {
-                          guild_id: options.membershipGuildId,
-                        },
-                        error: null,
-                      } satisfies MaybeSingleResult;
-                    },
-                  };
-                }
-
-                return {
-                  async maybeSingle() {
-                    return { data: null, error: null };
-                  },
-                };
-              },
-            } satisfies SelectChain;
-          },
-          insert(values: Record<string, unknown>) {
-            state.houseInserts.push(values);
-            return {
-              select() {
-                return {
-                  async maybeSingle() {
-                    if (options.houseInsertError) {
-                      return { data: null, error: options.houseInsertError };
-                    }
-                    return {
-                      data: {
-                        id: "house-1",
-                        slug: values.slug ?? "generated-slug",
-                        name: values.name ?? "House Name",
-                      },
-                      error: null,
-                    } satisfies MaybeSingleResult;
-                  },
-                };
-              },
-            } satisfies InsertChain;
-          },
-          update() {
-            return {
-              async eq() {
-                return undefined;
-              },
-            };
-          },
-        };
-      }
-
-      if (table === "house_roles") {
-        return {
-          select() {
-            return {
-              eq(_column: string, value: unknown) {
-                state.membershipLookups.push(String(value));
-                return {
-                  order() {
-                    return {
-                      limit() {
-                        return {
-                          async maybeSingle() {
-                            if (!options.membershipGuildId) {
-                              return { data: null, error: null };
-                            }
-                            return {
-                              data: { house_id: options.membershipHouseId ?? "house-member" },
-                              error: null,
-                            } satisfies MaybeSingleResult;
-                          },
-                        };
-                      },
-                    };
-                  },
-                };
-              },
-            } satisfies SelectChain;
-          },
-          async upsert(values: Record<string, unknown>) {
-            state.roleAssignments.push(values);
-            return { data: null, error: null };
-          },
-        };
-      }
-
-      if (table === "branches") {
-        return {
-          insert(values: Record<string, unknown>) {
-            state.branchInserts.push(values);
-            return {
-              select() {
-                return {
-                  async maybeSingle() {
-                    return {
-                      data: { id: "branch-1", name: "Main Branch", slug: `${values.house_id}-main` },
-                      error: null,
-                    } satisfies MaybeSingleResult;
-                  },
-                };
-              },
-            } satisfies InsertChain;
-          },
-        };
-      }
-
-      if (table === "entity_policy_grants" || table === "policies") {
-        return {
-          select() {
-            return {
-              eq() {
-                return {
-                  async maybeSingle() {
-                    return { data: null, error: null };
-                  },
-                };
-              },
-            } satisfies SelectChain;
-          },
-          delete() {
-            return {
-              async eq() {
-                return { error: null };
-              },
-            };
-          },
-        };
-      }
-
-      throw new Error(`Unexpected table: ${table}`);
+      assert.equal(table, "houses");
+      return { select: () => ({ eq: () => ({ maybeSingle: async () => ({
+        data: options.existingSlug ? { id: "existing-house" } : null,
+        error: null,
+      }) }) }) };
     },
   };
-
-  return { supabase, state };
+  const session = { auth: { getUser: async () => ({ data: { user: { id: "account-1" } }, error: null }) } };
+  mock.method(supabaseServer, "createServerSupabaseClient", async () => session as never);
+  mock.method(supabaseService, "getServiceSupabase", () => service as never);
+  const permission = mock.method(policy, "evaluatePolicy", async () => options.allowed ?? true);
+  mock.method(identity, "ensureEntityForUser", async () => "owner-1");
+  mock.method(authz, "currentEntityIsGM", async () => false);
+  const emit = mock.method(events, "emitEvent", async () => {});
+  return { rpc, permission, emit };
 }
 
 describe("createBusinessWizard", () => {
-  afterEach(() => {
-    mock.restoreAll();
+  afterEach(() => mock.restoreAll());
+
+  it("passes the signed-in account and independent owner identity to one creation call", async () => {
+    const { rpc, permission, emit } = setup();
+    const result = await createBusinessWizard({ ...input, slogan: "Ready", logoUrl: "https://example.com/logo.png" });
+    assert.deepEqual(result, {
+      status: "success",
+      business: { id: "house-1", name: input.name, slug: input.slug },
+      branch: { id: "branch-1", name: "Main Branch", slug: "test-grocery-main" },
+    });
+    assert.deepEqual(permission.mock.calls[0].arguments[0], { action: "houses:create" });
+    assert.equal(rpc.mock.callCount(), 1);
+    assert.deepEqual(rpc.mock.calls[0].arguments, ["create_business_with_plan", {
+      p_account: "account-1", p_owner: "owner-1", p_name: "Test Grocery", p_slug: "test-grocery",
+      p_house_type: "RETAIL", p_logo_url: "https://example.com/logo.png", p_tagline: "Ready",
+    }]);
+    assert(emit.mock.calls.some((call) => (call.arguments as unknown[])[0] === "business_created"));
   });
 
-  it("creates a house with guild, branch, and roles", async () => {
-    const { supabase, state } = createSupabaseMock({ existingGuildId: null });
-
-    mock.method(supabaseServer, "createServerSupabaseClient", async () => supabase as never);
-    const serviceSpy = mock.method(supabaseService, "getServiceSupabase", () => supabase as never);
-    mock.method(policy, "evaluatePolicy", async () => true);
-    mock.method(identity, "ensureEntityForUser", async () => "entity-1");
-    mock.method(authz, "currentEntityIsGM", async () => true);
-    mock.method(employment, "ensureCreatorEmployment", async () => ({
-      employmentId: "employment-1",
-      roleId: "role-owner",
-      roleSlug: "house_owner",
-    }));
-    mock.method(events, "emitEvent", async () => {});
-
-    const result = await createBusinessWizard({
-      name: "Test Grocery",
-      slug: "test-grocery",
-      businessType: "grocery",
-      logoUrl: "",
-      slogan: "",
-    });
-
-    assert.equal(result.status, "success");
-    assert.equal(state.houseInserts.length, 1);
-    assert.equal(state.houseInserts[0]?.guild_id, "guild-created");
-    assert.equal(state.houseInserts[0]?.house_type, "RETAIL");
-    assert.equal(state.guildInserts.length, 1);
-    assert.equal(state.branchInserts.length, 1);
-    assert.equal(state.roleAssignments.length, 2);
-    assert.equal(state.membershipLookups.length > 0, true);
-    assert.equal(serviceSpy.mock.callCount(), 1);
+  it("keeps the existing create permission check", async () => {
+    const { rpc } = setup({ allowed: false });
+    assert.deepEqual(await createBusinessWizard(input), { status: "error", formError: "Forbidden", code: 403 });
+    assert.equal(rpc.mock.callCount(), 0);
   });
 
-  it("reuses an existing guild when one is present", async () => {
-    const { supabase, state } = createSupabaseMock({ existingGuildId: "guild-existing" });
-
-    mock.method(supabaseServer, "createServerSupabaseClient", async () => supabase as never);
-    const serviceSpy = mock.method(supabaseService, "getServiceSupabase", () => supabase as never);
-    mock.method(policy, "evaluatePolicy", async () => true);
-    mock.method(identity, "ensureEntityForUser", async () => "entity-1");
-    mock.method(authz, "currentEntityIsGM", async () => true);
-    mock.method(employment, "ensureCreatorEmployment", async () => ({
-      employmentId: "employment-1",
-      roleId: "role-owner",
-      roleSlug: "house_owner",
-    }));
-    mock.method(events, "emitEvent", async () => {});
-
-    const result = await createBusinessWizard({
-      name: "Existing Guild Co",
-      slug: "existing-guild-co",
-      businessType: "grocery",
-      logoUrl: "",
-      slogan: "",
-    });
-
-    assert.equal(result.status, "success");
-    assert.equal(state.guildInserts.length, 0);
-    assert.equal(state.houseInserts[0]?.guild_id, "guild-existing");
-    assert.equal(
-      state.guildLookups.includes("existing-guild-co") || state.guildLookups.includes("guild-existing"),
-      true,
-    );
-    assert.equal(serviceSpy.mock.callCount(), 1);
-  });
-
-  it("reuses a guild linked to the entity when slug does not match", async () => {
-    const { supabase, state } = createSupabaseMock({
-      existingGuildId: null,
-      membershipGuildId: "guild-member",
-      membershipGuildSlug: "member-slug",
-    });
-
-    mock.method(supabaseServer, "createServerSupabaseClient", async () => supabase as never);
-    const serviceSpy = mock.method(supabaseService, "getServiceSupabase", () => supabase as never);
-    mock.method(policy, "evaluatePolicy", async () => true);
-    mock.method(identity, "ensureEntityForUser", async () => "entity-1");
-    mock.method(authz, "currentEntityIsGM", async () => true);
-    mock.method(employment, "ensureCreatorEmployment", async () => ({
-      employmentId: "employment-1",
-      roleId: "role-owner",
-      roleSlug: "house_owner",
-    }));
-    mock.method(events, "emitEvent", async () => {});
-
-    const result = await createBusinessWizard({
-      name: "Membership Guild Co",
-      slug: "membership-guild-co",
-      businessType: "grocery",
-      logoUrl: "",
-      slogan: "",
-    });
-
-    assert.equal(result.status, "success");
-    assert.equal(state.guildInserts.length, 0);
-    assert.equal(state.membershipLookups.length > 0, true);
-    assert.equal(state.houseInserts[0]?.guild_id, "guild-member");
-    assert.equal(serviceSpy.mock.callCount(), 1);
-  });
-
-  it("surfaces insert errors as form errors", async () => {
-    const { supabase, state } = createSupabaseMock({ houseInsertError: { message: "constraint violation" } });
-
-    mock.method(supabaseServer, "createServerSupabaseClient", async () => supabase as never);
-    mock.method(supabaseService, "getServiceSupabase", () => supabase as never);
-    mock.method(policy, "evaluatePolicy", async () => true);
-    mock.method(identity, "ensureEntityForUser", async () => "entity-1");
-    mock.method(authz, "currentEntityIsGM", async () => true);
-    mock.method(employment, "ensureCreatorEmployment", async () => ({
-      employmentId: null,
-      roleId: "role-owner",
-      roleSlug: "house_owner",
-    }));
-    mock.method(events, "emitEvent", async () => {});
-
-    const result = await createBusinessWizard({
-      name: "Error House",
-      slug: "error-house",
-      businessType: "retail",
-      logoUrl: "",
-      slogan: "",
-    });
-
+  it("rejects a taken slug before creation", async () => {
+    const { rpc } = setup({ existingSlug: true });
+    const result = await createBusinessWizard(input);
     assert.equal(result.status, "error");
-    assert.match(result.formError, /constraint violation|Failed to create business/);
-    assert.equal(state.houseInserts.length, 2);
-    assert.equal(state.houseInserts[0]?.guild_id, "guild-1");
-    assert.equal(state.houseInserts[1]?.guild_id, "guild-1");
+    if (result.status === "error") assert.equal(result.fieldErrors?.slug, "Slug is already taken");
+    assert.equal(rpc.mock.callCount(), 0);
   });
 
-  it("surfaces guild preparation failures", async () => {
-    const { supabase } = createSupabaseMock({ existingGuildId: null });
-
-    mock.method(supabaseServer, "createServerSupabaseClient", async () => supabase as never);
-    mock.method(supabaseService, "getServiceSupabase", () => supabase as never);
-    mock.method(policy, "evaluatePolicy", async () => true);
-    mock.method(identity, "ensureEntityForUser", async () => "entity-1");
-    mock.method(authz, "currentEntityIsGM", async () => true);
-    mock.method(guilds, "getOrCreateGuildForWorkspace", async () => {
-      throw new Error("guild write blocked");
-    });
-
-    const result = await createBusinessWizard({
-      name: "Guild Failure",
-      slug: "guild-failure",
-      businessType: "retail",
-      logoUrl: "",
-      slogan: "",
-    });
-
+  it("shows a quota message and emits no success event when a slot is unavailable", async () => {
+    const { rpc, emit } = setup({ error: { code: "PPL02", message: "Business allowance reached" } });
+    const result = await createBusinessWizard(input);
     assert.equal(result.status, "error");
-    assert.match(result.formError, /Failed to prepare workspace guild: .*guild write blocked/);
+    if (result.status === "error") {
+      assert.equal(result.code, 409);
+      assert.match(result.formError, /used all the business slots/);
+    }
+    assert.equal(rpc.mock.callCount(), 1);
+    assert.equal(emit.mock.callCount(), 0);
   });
 
-  it("fails fast when guild provisioning does not return an id", async () => {
-    const { supabase, state } = createSupabaseMock({ existingGuildId: null });
-
-    mock.method(supabaseServer, "createServerSupabaseClient", async () => supabase as never);
-    mock.method(supabaseService, "getServiceSupabase", () => supabase as never);
-    mock.method(policy, "evaluatePolicy", async () => true);
-    mock.method(identity, "ensureEntityForUser", async () => "entity-1");
-    mock.method(authz, "currentEntityIsGM", async () => true);
-    mock.method(employment, "ensureCreatorEmployment", async () => ({
-      employmentId: "employment-1",
-      roleId: "role-owner",
-      roleSlug: "house_owner",
-    }));
-    mock.method(events, "emitEvent", async () => {});
-    mock.method(guilds, "getOrCreateGuildForWorkspace", async () => ({ id: "", slug: "bad" } as never));
-
-    const result = await createBusinessWizard({
-      name: "Missing Guild Id", 
-      slug: "missing-guild-id", 
-      businessType: "grocery", 
-      logoUrl: "", 
-      slogan: "", 
-    });
-
+  it("reports a concurrent slug conflict on the slug field", async () => {
+    setup({ error: { code: "23505", message: "duplicate key" } });
+    const result = await createBusinessWizard(input);
     assert.equal(result.status, "error");
-    assert.match(result.formError, /Failed to prepare workspace guild/);
-    assert.equal(state.houseInserts.length, 0);
+    if (result.status === "error") assert.equal(result.fieldErrors?.slug, "Slug is already taken");
+  });
+
+  it("returns a safe message for a provisioning failure", async () => {
+    const { emit } = setup({ error: { code: "XX000", message: "private SQL error" } });
+    assert.deepEqual(await createBusinessWizard(input),
+      { status: "error", formError: "We couldn’t create the business. Try again.", code: 500 });
+    assert.equal(emit.mock.callCount(), 0);
   });
 });

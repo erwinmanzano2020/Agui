@@ -1886,6 +1886,20 @@ export interface Database {
         void
       >;
       current_entity_id: FunctionDefinition<Record<string, never>, string | null>;
+      create_workspace_branch: FunctionDefinition<{ p_house_id: string; p_name: string }, string>;
+      rename_workspace_branch: FunctionDefinition<{ p_house_id: string; p_branch_id: string; p_name: string }, string>;
+      get_plan_usage: FunctionDefinition<{ p_house_id?: string }, {
+        businesses: { used: number; limit: number };
+        branches: { used: number; limit: number } | null;
+        legacyBusiness: boolean;
+      }>;
+      manage_plan_limits: FunctionDefinition<{
+        p_scope?: string; p_target?: string; p_limit?: number; p_businesses?: number; p_account_email?: string;
+      }, { branches: number; businesses: number; usage: { used: number; limit: number } | null }>;
+      create_business_with_plan: FunctionDefinition<{
+        p_account: string; p_owner: string; p_name: string; p_slug: string; p_house_type: string;
+        p_logo_url?: string; p_tagline?: string;
+      }, { id: string; branchId: string; roleId: string | null; employmentId: string | null }>;
       next_hr_reference_code: FunctionDefinition<{ target_year: number }, string>;
     };
   };

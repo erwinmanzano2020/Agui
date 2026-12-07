@@ -1,6 +1,7 @@
 "use server";
 
 import { getSupabase } from "@/lib/supabase";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { uniqueSlug } from "@/lib/slug";
 import { getOrCreateEntityByIdentifier, getCurrentEntity } from "@/lib/auth/entity";
 
@@ -14,8 +15,7 @@ export async function loadGuild(slug: string) {
 
 /** Check if an entity is a member of the guild (any of common roles) */
 export async function isGuildMember(entityId: string, guildId: string) {
-  const db = getSupabase();
-  if (!db) return false;
+  const db = await createServerSupabaseClient();
   const roles = [
     "guild_member",
     "guild_master",
@@ -47,8 +47,7 @@ export type CreateHouseInput = {
 
 /** Create House under guild; assign house_owner; optionally seed parties */
 export async function createHouse(slug: string, input: CreateHouseInput) {
-  const db = getSupabase();
-  if (!db) throw new Error("DB unavailable");
+  const db = await createServerSupabaseClient();
 
   const guild = await loadGuild(slug);
   if (!guild) throw new Error("Guild not found");
@@ -97,6 +96,7 @@ export async function createHouse(slug: string, input: CreateHouseInput) {
     })
     .select("id,slug,name")
     .single();
+  if (e1?.code === "PPL02") throw new Error("You’ve used all the business slots for this account.");
   if (e1) throw new Error(e1.message);
 
   // Assign owner role (idempotent upsert)
