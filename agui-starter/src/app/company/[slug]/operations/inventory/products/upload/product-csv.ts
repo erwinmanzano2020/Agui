@@ -17,9 +17,9 @@ export function parseProductCsv(csv: string): UploadRow[] {
   while (cell.lastIndex < input.length) {
     const match = cell.exec(input);
     if (!match) throw new Error("Check the CSV format, or export the template from Google Sheets again.");
-    records.at(-1)?.push((match[1]?.replaceAll('""', '"') ?? match[2]).trim());
+    records[records.length - 1].push((match[1]?.replace(/""/g, '"') ?? match[2]).trim());
     if (match[3] !== ",") records.push([]);
-    else if (cell.lastIndex === input.length) records.at(-1)?.push("");
+    else if (cell.lastIndex === input.length) records[records.length - 1].push("");
   }
   const headers = records.shift()?.map((name) => name.toLowerCase()) ?? [];
   if (headers.length !== columns.length || columns.some((column) => !headers.includes(column))) {
