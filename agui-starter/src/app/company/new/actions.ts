@@ -9,10 +9,6 @@ import { ensureEntityForUser } from "@/lib/identity/entity-server";
 import { evaluatePolicy } from "@/lib/policy/server";
 import { emitEvent } from "@/lib/events/server";
 import { currentEntityIsGM } from "@/lib/authz/server";
-import { getOrCreateGuildForWorkspace } from "@/lib/guilds/server";
-
-import { ensureCreatorEmployment, type CreatorEmploymentResult } from "./employment";
-
 const BUSINESS_KIND_TO_HOUSE_TYPE: Record<string, string> = {
   grocery: "RETAIL",
   cafe: "RETAIL",
@@ -38,39 +34,8 @@ function coerceBusinessKind(value: string): string {
   return "retail";
 }
 
-function formatGuildError(error: unknown): string {
-  if (error instanceof Error) {
-    const supabaseLike = error as any;
-    const parts = [error.message];
-    if (supabaseLike?.details) parts.push(`details: ${supabaseLike.details}`);
-    if (supabaseLike?.hint) parts.push(`hint: ${supabaseLike.hint}`);
-    if (supabaseLike?.code) parts.push(`code: ${supabaseLike.code}`);
-
-    const cause = (supabaseLike?.cause ?? null) as null | Record<string, unknown>;
-    if (cause && typeof cause === "object") {
-      const causeDetails = [cause.message, cause.details, cause.hint, cause.code].filter(Boolean).join(" | ");
-      if (causeDetails) {
-        parts.push(`cause: ${causeDetails}`);
-      }
-    }
-
-    return parts.filter(Boolean).join(" | ");
-  }
-
-  if (typeof error === "object" && error) {
-    try {
-      return JSON.stringify(error);
-    } catch (stringifyError) {
-      return `Non-Error object thrown (stringify failed: ${String(stringifyError)})`;
-    }
-  }
-
-  return typeof error === "string" ? error : "Unknown error";
-}
-
 type MaybeBusinessRow = { id: string; slug: string | null; name?: string | null };
 
-type MaybeBranchRow = { id: string; name: string | null; slug: string | null };
 
 type BusinessSummary = {
   id: string;
@@ -139,66 +104,6 @@ async function assertUniqueSlug(supabase: unknown, slug: string): Promise<void> 
   }
 }
 
-async function assignBusinessRole(supabase: unknown, businessId: string, entityId: string, role: string): Promise<boolean> {
-  const client: any = supabase;
-  const { error } = await client.from("house_roles").upsert(
-    { house_id: businessId, entity_id: entityId, role },
-    { onConflict: "house_id,entity_id,role" },
-  );
-  if (error) {
-    console.warn("Failed to assign role", { role, error });
-    return false;
-  }
-  return true;
-}
-
-async function assignBusinessRoles(supabase: unknown, businessId: string, entityId: string): Promise<void> {
-  const attempted = await Promise.all([
-    assignBusinessRole(supabase, businessId, entityId, "BUSINESS_OWNER"),
-    assignBusinessRole(supabase, businessId, entityId, "BUSINESS_ADMIN"),
-  ]);
-
-  if (!attempted.every(Boolean)) {
-    // Fallback to legacy role names when the new constants are unavailable.
-    await Promise.all([
-      assignBusinessRole(supabase, businessId, entityId, "house_owner"),
-      assignBusinessRole(supabase, businessId, entityId, "house_manager"),
-    ]);
-  }
-}
-
-async function createDefaultBranch(supabase: unknown, businessId: string, businessSlug: string): Promise<BranchSummary | null> {
-  try {
-    const client: any = supabase;
-    const { data, error } = await client
-      .from("branches")
-      .insert({ house_id: businessId, name: "Main Branch" })
-      .select("id, name, slug")
-      .maybeSingle();
-
-    if (error) {
-      if (!isRelationMissing(error)) {
-        console.warn("Failed to create default branch", error);
-      }
-      return null;
-    }
-
-    const branch = data as MaybeBranchRow | null;
-    if (!branch?.id) {
-      return null;
-    }
-
-    return {
-      id: branch.id,
-      name: branch.name ?? "Main Branch",
-      slug: branch.slug ?? `${businessSlug}-main`,
-    } satisfies BranchSummary;
-  } catch (branchError) {
-    console.warn("Unexpected error creating branch", branchError);
-    return null;
-  }
-}
-
 export async function createBusinessWizard(
   input: BusinessCreationWizardInput,
 ): Promise<BusinessCreationWizardResult> {
@@ -226,7 +131,7 @@ export async function createBusinessWizard(
   const houseType = BUSINESS_KIND_TO_HOUSE_TYPE[businessType] ?? FALLBACK_HOUSE_TYPE;
   const logoUrl = normalizeString(input.logoUrl ?? null);
   const slogan = normalizeString(input.slogan ?? null);
-  const writeClient: any = getServiceSupabase();
+  const writeClient = getServiceSupabase();
 
   const fieldErrors: Record<string, string | null> = {};
   if (!name) {
@@ -255,167 +160,30 @@ export async function createBusinessWizard(
     throw entityError;
   });
 
-  let guildId: string;
-  try {
-    console.info("wizard:guild:prepare", {
-      entityId,
-      slug: slugCandidate,
-      businessName: name,
-    });
-    const guildResult = await getOrCreateGuildForWorkspace(
-      {
-        entityId,
-        workspaceSlug: slugCandidate,
-        businessName: name,
-      },
-      writeClient,
-    );
-    guildId = guildResult.id;
-    if (!guildId) {
-      const missingGuildError = new Error("Workspace guild prepared without an id");
-      console.error("wizard:guild:missing-id", { guildResult });
-      throw missingGuildError;
-    }
-  } catch (guildError) {
-    console.error("Failed to resolve or create guild for workspace", guildError);
-    const formattedError = formatGuildError(guildError);
-    return {
-      status: "error",
-      formError: `Failed to prepare workspace guild: ${formattedError}`,
-      code: 500,
-    };
+
+  const { data: created, error: createError } = await writeClient.rpc("create_business_with_plan", {
+    p_account: user.id,
+    p_owner: entityId,
+    p_name: name,
+    p_slug: slugCandidate,
+    p_house_type: houseType,
+    p_logo_url: logoUrl || undefined,
+    p_tagline: slogan || undefined,
+  });
+  if (createError?.code === "PPL02") {
+    return { status: "error", formError: "You’ve used all the business slots for this account. Ask your Agui admin to increase the limit.", code: 409 };
   }
-
-  let insertedBusiness: MaybeBusinessRow | null = null;
-  let insertError: Error | null = null;
-
-  const payload: Record<string, unknown> = {
-    name,
-    slug: slugCandidate,
-    house_type: houseType,
-    guild_id: guildId,
-  };
-
-  if (logoUrl) {
-    payload.logo_url = logoUrl;
+  if (createError?.code === "23505") {
+    return { status: "error", formError: "That workspace address is already taken.", fieldErrors: { slug: "Slug is already taken" }, code: 409 };
   }
-  if (slogan) {
-    payload.tagline = slogan;
-  }
-
-  const { data: primaryInsert, error: primaryError } = await writeClient
-    .from("houses")
-    .insert(payload)
-    .select("id, slug, name")
-    .maybeSingle();
-
-  if (primaryError) {
-    console.warn("Primary business insert failed, retrying with fallback payload", primaryError);
-    const fallbackPayload = {
-      name,
-      slug: slugCandidate,
-      guild_id: guildId,
-      house_type: houseType,
-    } satisfies Record<string, unknown>;
-    const { data: fallbackInsert, error: fallbackError } = await writeClient
-      .from("houses")
-      .insert(fallbackPayload)
-      .select("id, slug, name")
-      .maybeSingle();
-    insertedBusiness = fallbackInsert ?? null;
-    insertError = fallbackError ? new Error(fallbackError.message) : null;
-  } else {
-    insertedBusiness = primaryInsert ?? null;
-  }
-
-  if (insertError) {
-    return { status: "error", formError: insertError.message };
-  }
-
-  if (!insertedBusiness?.id) {
-    return { status: "error", formError: "Failed to create business" };
-  }
-
-  if (primaryError && houseType) {
-    // Attempt to patch in the desired house_type if the column exists but the first insert failed.
-    try {
-      await writeClient.from("houses").update({ house_type: houseType }).eq("id", insertedBusiness.id);
-    } catch (patchError) {
-      console.warn("Failed to backfill house_type", patchError);
-    }
-  }
-
-  if (logoUrl || slogan) {
-    try {
-      const updates: Record<string, string> = {};
-      if (logoUrl) updates.logo_url = logoUrl;
-      if (slogan) updates.tagline = slogan;
-      if (Object.keys(updates).length > 0) {
-        await writeClient.from("houses").update(updates).eq("id", insertedBusiness.id);
-      }
-    } catch (metadataError) {
-      console.warn("Failed to persist optional branding details", metadataError);
-    }
-  }
-
-  await assignBusinessRoles(writeClient, insertedBusiness.id, entityId);
-
-  const branch = await createDefaultBranch(writeClient, insertedBusiness.id, slugCandidate);
-
-  let creatorEmploymentResult: CreatorEmploymentResult | null = null;
-  try {
-    creatorEmploymentResult = await ensureCreatorEmployment(writeClient, insertedBusiness.id, entityId);
-    console.info("wizard: creator employment ensured", {
-      businessId: insertedBusiness.id,
-      branchId: branch?.id ?? null,
-      entityId,
-      roleId: creatorEmploymentResult.roleId,
-      roleSlug: creatorEmploymentResult.roleSlug,
-      employmentId: creatorEmploymentResult.employmentId,
-    });
-  } catch (employmentError) {
-    console.error("Failed to ensure creator employment", employmentError);
-    return { status: "error", formError: "Failed to finalize creator employment", code: 500 };
+  if (createError || !created) {
+    console.error("Failed to create business with plan", { code: createError?.code, message: createError?.message });
+    return { status: "error", formError: "We couldn’t create the business. Try again.", code: 500 };
   }
 
   const isGM = await currentEntityIsGM(supabase);
-
-  if (!isGM) {
-    try {
-      const { data: policyRow } = await writeClient
-        .from("policies")
-        .select("id")
-        .eq("key", "houses:create")
-        .maybeSingle();
-
-      const policyId = policyRow && typeof policyRow === "object" ? (policyRow as { id?: unknown }).id : null;
-
-      if (typeof policyId === "string" && policyId) {
-        const { error: revokeError } = await writeClient
-          .from("entity_policy_grants")
-          .delete()
-          .eq("entity_id", entityId)
-          .eq("policy_id", policyId);
-
-        if (revokeError) {
-          console.warn("Failed to revoke houses:create policy", revokeError);
-        } else {
-          await emitEvent("policy_revoked_houses_create", "info", {
-            actorEntityId: entityId,
-            businessId: insertedBusiness.id,
-          });
-        }
-      }
-    } catch (policyError) {
-      console.warn("Unexpected error revoking houses:create policy", policyError);
-    }
-  }
-
-  const businessSummary: BusinessSummary = {
-    id: insertedBusiness.id,
-    name: insertedBusiness.name ?? name,
-    slug: insertedBusiness.slug ?? slugCandidate,
-  };
+  const businessSummary: BusinessSummary = { id: created.id, name, slug: slugCandidate };
+  const branch: BranchSummary = { id: created.branchId, name: "Main Branch", slug: slugCandidate + "-main" };
 
   await Promise.all([
     emitEvent("business:created", "info", {
@@ -433,8 +201,8 @@ export async function createBusinessWizard(
       businessId: businessSummary.id,
       branchId: branch?.id ?? null,
       entityId,
-      roleId: creatorEmploymentResult?.roleId ?? null,
-      employmentId: creatorEmploymentResult?.employmentId ?? null,
+      roleId: created.roleId,
+      employmentId: created.employmentId,
     }),
     emitEvent("tiles:invalidate", "info", { entityId }),
     emitEvent("settings:invalidate", "info", { scope: "BUSINESS", businessId: businessSummary.id }),
@@ -456,8 +224,8 @@ export async function createBusinessWizard(
         businessId: businessSummary.id,
         branchId: branch?.id ?? null,
         entityId,
-        roleId: creatorEmploymentResult?.roleId ?? null,
-        employmentId: creatorEmploymentResult?.employmentId ?? null,
+        roleId: created.roleId,
+        employmentId: created.employmentId,
       },
     }),
   ]).catch((eventError) => {
