@@ -24,14 +24,15 @@ export default async function OperationsInventory({ params, searchParams }: {
   const house = await loadBusinessBySlug(slug);
   if (!house) notFound();
 
-  const [{ data, error }, { data: heldData, error: heldError }, dispatch, processing] = await Promise.all([
+  const [{ data, error }, { data: heldData, error: heldError }, dispatch, processing, imported] = await Promise.all([
     supabase.rpc("operations_inventory_deliveries", { p_house: house.id }),
     supabase.rpc("operations_get_processing_held_stock", { p_house: house.id }),
     supabase.rpc("operations_get_hq_dispatch", { p_house: house.id }),
     supabase.rpc("operations_get_processing_work", { p_house: house.id }),
+    supabase.rpc("operations_imported_hq_history", { p_house: house.id }),
   ]);
   if (error?.code === "42501") redirect(`${root}/staff-station`);
-  if (error || heldError || dispatch.error || processing.error || !data || !heldData || !dispatch.data || !processing.data) {
+  if (error || heldError || dispatch.error || processing.error || imported.error || !data || !heldData || !dispatch.data || !processing.data) {
     throw new Error("Could not load inventory.");
   }
   const { balances, deliveries } = data as Inventory;
@@ -94,7 +95,7 @@ export default async function OperationsInventory({ params, searchParams }: {
         </ul>
       </section>}
       <MovementHistory root={root} filters={filters} deliveries={deliveries} releases={dispatch.data.releases}
-        processing={processing.data as ProcessingData} />
+        processing={processing.data as ProcessingData} imported={imported.data ?? []} />
     </main>
   );
 }

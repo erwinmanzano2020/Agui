@@ -46,6 +46,12 @@ Archive hides a product from Receive and Send and blocks posting from an already
 
 Opening balances, historical imports, and a switchover from VVS need their own decision.
 
+### VVS HQ December 6 cutover
+
+- The owner confirmed the December 6 closing count and the start of live movements on December 7. The opening count incorporates the owner-supplied December 5–6 summary, including eggs at 360 pieces per case and outbound stock to P3-VVS.
+- Operations stores one House-and-branch opening snapshot and contributes its quantities to available stock. Archived Staff Station transactions enter searchable Movement history with their original business dates, references, and signed quantities. They are never added to available stock or destination inventory.
+- Before applying the snapshot, verify the exact House and HQ branch, resolve every SKU in scope, and check that HQ has no live stock movements. Post the snapshot and the 182 source transactions in one transaction. Compare every stored quantity to the closing worksheet and check original source keys before treating the cutover as complete.
+
 ### Processing
 
 HQ Station starts with template cards and a Custom processing card. A manager configures reusable templates with one finished product, eligible material variants, and optional stages. Custom batches can pick multiple materials and multiple output variants. The shared picker adds items to the materials or outputs panel. Staff tap each item's quantity to open the station keypad. Template management and history have their own views. Processors can come from the roster or be entered for temporary staff. Each save records the signed-in actor, processors, optional stage and note, and time.
@@ -216,6 +222,12 @@ The Processing touchscreen refresh was verified in signed-in Edge at 1366 × 768
 | Tests and checks | Lint, type check, production build, diff check, SQL lifecycle and stock regressions, two-session race checks, and signed-in Chrome Edit and lifecycle flows passed |
 | Project Control tabs and next authorized action | Dashboard, Roadmap, Decisions, and Change Log. Operations remains active. Owner review of the local lifecycle and separate agreement on the Processing slice |
 | Scope deviations and stops | None |
+
+### VVS HQ December 6 cutover
+
+- The owner confirmed the December 6 closing count and the start of live movements on December 7. The opening count incorporates the owner-supplied December 5–6 summary, including eggs at 360 pieces per case and outbound stock to P3-VVS.
+- Operations stores one House-and-branch opening snapshot and contributes its quantities to available stock. Archived Staff Station transactions enter searchable Movement history with their original business dates, references, and signed quantities. They are never added to available stock or destination inventory.
+- Before applying the snapshot, verify the exact House and HQ branch, resolve every SKU in scope, and check that HQ has no live stock movements. Post the snapshot and the 182 source transactions in one transaction. Compare every stored quantity to the closing worksheet and check original source keys before treating the cutover as complete.
 
 ### Processing handoff
 
