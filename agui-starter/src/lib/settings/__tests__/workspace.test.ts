@@ -87,6 +87,10 @@ describe("workspace settings loader", () => {
       floatDefaults: { 20: 1, 100: 2 },
     });
     assert.deepEqual(snapshot.ui, { alwaysShowStartBusinessTile: true });
-    assert.deepEqual(snapshot.branding, { brandName: "Casa Brand", logoUrl: "https://example.com/logo.png" });
+    assert.deepEqual(snapshot.branding, {
+      brandName: "Casa Brand",
+      logoUrl: "https://example.com/logo.png",
+      theme: "pine",
+    });
   });
 });

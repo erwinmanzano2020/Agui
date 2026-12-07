@@ -28,6 +28,7 @@ export type WorkspaceSections = {
   meta?: {
     slug?: string | null;
     label?: string;
+    brandTheme?: import("@/lib/settings/brand-theme").BrandTheme;
   };
 };
 

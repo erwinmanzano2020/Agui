@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { resolveBrandTheme } from "@/lib/settings/brand-theme";
 import { unstable_cache } from "next/cache";
 
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -590,5 +591,8 @@ export async function loadWorkspaceSectionsForSlug(slug: string): Promise<Worksp
     enabledApps: [],
   };
 
-  return buildSectionsForWorkspace(descriptor, new Set(policyKeys));
+  const sections = buildSectionsForWorkspace(descriptor, new Set(policyKeys));
+  if (!sections.sections.length) return sections;
+  const { data: theme } = await supabase.rpc("get_workspace_brand_theme", { p_house: house.id });
+  return { ...sections, meta: { ...sections.meta, brandTheme: resolveBrandTheme(theme) } };
 }

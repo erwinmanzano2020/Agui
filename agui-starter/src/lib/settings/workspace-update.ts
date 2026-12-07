@@ -9,6 +9,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { normalizeWorkspaceRole, type WorkspaceRole } from "@/lib/workspaces/roles";
 
 import type { SettingKey, SettingValueMap } from "./catalog";
+import { isBrandTheme, type BrandTheme } from "./brand-theme";
 import { resetSettingToParent, setSetting, type SettingsMutationOptions } from "./server";
 import type { SettingWriteInput } from "./types";
 import { loadWorkspaceSettings, type WorkspaceSettings } from "./workspace";
@@ -76,6 +77,7 @@ export type WorkspaceSettingsUpdateOptions = {
 export type WorkspaceBrandingUpdateValues = {
   brandName?: string | null;
   logoUrl?: string | null;
+  theme?: BrandTheme;
 };
 
 const DEFAULT_ALLOWED_ROLES: WorkspaceRole[] = ["owner", "manager"];
@@ -320,6 +322,10 @@ export async function updateWorkspaceBranding(
 ): Promise<WorkspaceSettings["branding"] | null> {
   const { supabase } = await ensureWorkspaceSettingsAccess(houseId, options);
   const brandingUpdates: { brand_name?: string | null; logo_url?: string | null } = {};
+  const theme = values.theme;
+  if (theme !== undefined && !isBrandTheme(theme)) {
+    throw new WorkspaceSettingsUpdateError(400, "Choose one of the available themes.");
+  }
 
   if (typeof values.brandName !== "undefined") {
     brandingUpdates.brand_name = values.brandName;
@@ -333,12 +339,15 @@ export async function updateWorkspaceBranding(
     brandingUpdates.logo_url = logoUrl;
   }
 
-  if (Object.keys(brandingUpdates).length === 0) {
+  if (theme === undefined && Object.keys(brandingUpdates).length === 0) {
     return options.reload === false ? null : loadWorkspaceSettings(houseId).then((settings) => settings.branding);
   }
 
-  const { error } = await supabase.from("houses").update(brandingUpdates).eq("id", houseId);
+  const { error } = theme === undefined
+    ? await supabase.from("houses").update(brandingUpdates).eq("id", houseId)
+    : await supabase.rpc("save_workspace_brand_theme", { p_house: houseId, p_theme: theme, p_branding: brandingUpdates });
   if (error) {
+    if (error.code === "42501") throw new WorkspaceSettingsUpdateError(403, "Forbidden");
     throw new WorkspaceSettingsUpdateError(500, "Unable to update branding");
   }
 

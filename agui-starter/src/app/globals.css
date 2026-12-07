@@ -10,6 +10,7 @@
 /* --- Launcher tile styles --- */
 @import "../styles/launcher.css";
 @import "./hq-station-theme.css";
+@import "./workspace-brand-theme.css";
 
 :root {
   --font-geist-sans: "Inter", "Helvetica Neue", Arial, sans-serif;

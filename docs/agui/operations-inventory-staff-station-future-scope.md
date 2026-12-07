@@ -58,6 +58,10 @@ The staged CaraBeef smoke uses 29 Pork Heart boxes set aside in Prep, 150 packs 
 
 ## HQ Station and record-only dispatch
 
+Workspace Settings → Branding offers Pine, Ocean, and Amber. The optional logo and palette can be previewed in Light and Dark on HQ Station and Inventory examples. Workspace owners and managers save the palette for the House. A paired device reads branding after its existing authorization check. Existing workspaces default to Pine.
+
+Inventory → Manage products → Upload products accepts a CSV with one SKU per variant. The preview identifies existing SKUs and unit mismatches. A valid upload adds products in one transaction. Existing same-unit SKUs are skipped. An upload does not create stock or movement history.
+
 The touchscreen uses a shared light and dark theme for Home, daily tasks, receipts, Inventory, and owner device setup. The Home cards show the tasks available in the current session. Receive Stock asks first where the stock came from, then shows the matching document choices in the same popup. Supplier deliveries require the supplier and document number. A purchase with no paperwork can go directly to item selection. The keypad reserves the same area for keys in Receive, Send, and Processing while displaying the appropriate units and variants.
 
 The review highlights the branch or destination and lists each item beside its quantity. Confirmed receipts show a reference and a Home action. Owners and managers can filter the recent movement history by task, branch, product, destination, or reference. The history uses the existing House-scoped receiving, dispatch, and processing records.

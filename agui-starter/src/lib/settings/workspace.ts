@@ -4,6 +4,7 @@ import { getSettingsSnapshot } from "@/lib/settings/server";
 import type { SettingCategory, SettingKey } from "@/lib/settings/catalog";
 import type { SettingsSnapshot } from "@/lib/settings/types";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { resolveBrandTheme, type BrandTheme } from "./brand-theme";
 
 export type WorkspaceSettings = {
   labels: {
@@ -38,6 +39,7 @@ export type WorkspaceSettings = {
   branding: {
     brandName: string | null;
     logoUrl: string | null;
+    theme?: BrandTheme;
   };
 };
 
@@ -74,6 +76,7 @@ export const WORKSPACE_SETTINGS_DEFAULTS: WorkspaceSettings = {
   branding: {
     brandName: null,
     logoUrl: null,
+    theme: "pine",
   },
 };
 
@@ -194,6 +197,7 @@ export function normalizeWorkspaceSettings(bundle: WorkspaceSnapshotBundle): Wor
     branding: {
       brandName: bundle.branding.brandName ?? base.branding.brandName,
       logoUrl: bundle.branding.logoUrl ?? base.branding.logoUrl,
+      theme: resolveBrandTheme(bundle.branding.theme),
     },
   };
 }
@@ -202,11 +206,11 @@ export function normalizeWorkspaceSettings(bundle: WorkspaceSnapshotBundle): Wor
 
 async function loadWorkspaceBranding(businessId: string): Promise<WorkspaceSettings["branding"]> {
   const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase
-    .from("houses")
-    .select("brand_name,logo_url")
-    .eq("id", businessId)
-    .maybeSingle<{ brand_name?: string | null; logo_url?: string | null }>();
+  const [{ data, error }, theme] = await Promise.all([
+    supabase.from("houses").select("brand_name,logo_url").eq("id", businessId)
+      .maybeSingle<{ brand_name?: string | null; logo_url?: string | null }>(),
+    supabase.rpc("get_workspace_brand_theme", { p_house: businessId }),
+  ]);
 
   if (error) {
     console.warn("Failed to load workspace branding", error);
@@ -216,6 +220,7 @@ async function loadWorkspaceBranding(businessId: string): Promise<WorkspaceSetti
   return {
     brandName: data?.brand_name ?? null,
     logoUrl: data?.logo_url ?? null,
+    theme: resolveBrandTheme(theme.data),
   };
 }
 function logMetric(event: string, payload: Record<string, unknown>) {
