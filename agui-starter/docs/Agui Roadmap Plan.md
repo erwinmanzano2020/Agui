@@ -9,6 +9,7 @@
 ## Current System Phase (Canonical)
 - On 2026-12-01 the owner paused HR, kept POS paused, and activated Operations as the sole active delivery phase.
 - On 2026-12-04 the owner approved the verified private HQ Station pilot for production. Scope covers workspace entry, Inventory, Receive Stock, Processing, Send Stock, and online paired devices for record-only releases.
+- The next Operations release covers business branding presets with a live preview and product CSV upload with a review before save. Branch Management and plan controls are a separate release dependency. The VVS opening balance and movement-history import remains outside this release.
 - The [Operations plan](../../docs/agui/operations-inventory-staff-station-future-scope.md) records the workspace and device limits and local and hosted checks.
 - POS remains paused at **POS-F3 Slice 12 Tender Intent runtime** from merged PR #488. Finance and Growth remain gated.
 

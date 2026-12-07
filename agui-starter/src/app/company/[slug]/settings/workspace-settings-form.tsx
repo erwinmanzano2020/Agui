@@ -8,12 +8,15 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/auth/client";
 import type { WorkspaceSettings } from "@/lib/settings/workspace";
+import { resolveBrandTheme, type BrandTheme } from "@/lib/settings/brand-theme";
+import { BrandPreview, BrandThemeOptions } from "./brand-preview";
 
-import { getLogoUrlWarning, LOGO_BUCKET, uploadBrandingLogo } from "./branding-logo-upload";
+import { getLogoUrlWarning, isSupportedLogoFile, LOGO_BUCKET, uploadBrandingLogo } from "./branding-logo-upload";
 
 type WorkspaceSettingsFormProps = {
   businessSlug: string;
   businessId: string;
+  businessName: string;
   initialValues: WorkspaceSettings;
   canEdit: boolean;
 };
@@ -21,21 +24,24 @@ type WorkspaceSettingsFormProps = {
 type BrandingState = {
   brandName: string;
   logoUrl: string;
+  theme: BrandTheme;
 };
 
 function toBrandingState(settings: WorkspaceSettings): BrandingState {
   return {
     brandName: settings.branding.brandName ?? "",
     logoUrl: settings.branding.logoUrl ?? "",
+    theme: resolveBrandTheme(settings.branding.theme),
   };
 }
 
-export default function WorkspaceSettingsForm({ businessSlug, businessId, initialValues, canEdit }: WorkspaceSettingsFormProps) {
+export default function WorkspaceSettingsForm({ businessSlug, businessId, businessName, initialValues, canEdit }: WorkspaceSettingsFormProps) {
   const router = useRouter();
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const [branding, setBranding] = React.useState<BrandingState>(() => toBrandingState(initialValues));
   const [savingBranding, setSavingBranding] = React.useState(false);
-  const [uploadingLogo, setUploadingLogo] = React.useState(false);
+  const [logoFile, setLogoFile] = React.useState<File | null>(null);
+  const [draftLogoUrl, setDraftLogoUrl] = React.useState("");
   const [brandingStatus, setBrandingStatus] = React.useState<"idle" | "success" | "error">("idle");
   const [brandingError, setBrandingError] = React.useState<string | null>(null);
 
@@ -43,63 +49,36 @@ export default function WorkspaceSettingsForm({ businessSlug, businessId, initia
     setBranding(toBrandingState(initialValues));
   }, [initialValues]);
 
-  const brandingDisabled = savingBranding || uploadingLogo || !canEdit;
+  React.useEffect(() => {
+    if (!logoFile) {
+      setDraftLogoUrl("");
+      return;
+    }
+    const url = URL.createObjectURL(logoFile);
+    setDraftLogoUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [logoFile]);
+
+  const brandingDisabled = savingBranding || !canEdit;
 
   const saveBranding = React.useCallback(async () => {
     setSavingBranding(true);
     setBrandingStatus("idle");
     setBrandingError(null);
 
-    try {
+    async function persistBranding(logoUrl: string) {
       const response = await fetch(`/company/${businessSlug}/settings/branding`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           brandName: branding.brandName,
-          logoUrl: branding.logoUrl,
+          logoUrl,
+          theme: branding.theme,
         }),
       });
 
       const body = (await response.json().catch(() => ({}))) as {
-        branding?: { brandName: string | null; logoUrl: string | null };
-        error?: { message?: string };
-      };
-
-      if (!response.ok) {
-        setBrandingStatus("error");
-        setBrandingError(body.error?.message ?? "Unable to save branding.");
-        setSavingBranding(false);
-        return;
-      }
-
-      if (body.branding) {
-        setBranding({
-          brandName: body.branding.brandName ?? "",
-          logoUrl: body.branding.logoUrl ?? "",
-        });
-      }
-
-      setBrandingStatus("success");
-      setSavingBranding(false);
-      router.refresh();
-    } catch (error) {
-      console.error(error);
-      setBrandingStatus("error");
-      setBrandingError(error instanceof Error ? error.message : "Unable to save branding.");
-      setSavingBranding(false);
-    }
-  }, [branding, businessSlug, router]);
-
-  const persistUploadedLogoUrl = React.useCallback(
-    async (logoUrl: string) => {
-      const response = await fetch(`/company/${businessSlug}/settings/branding`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ logoUrl }),
-      });
-
-      const body = (await response.json().catch(() => ({}))) as {
-        branding?: { brandName: string | null; logoUrl: string | null };
+        branding?: WorkspaceSettings["branding"];
         error?: { message?: string };
       };
 
@@ -108,54 +87,48 @@ export default function WorkspaceSettingsForm({ businessSlug, businessId, initia
       }
 
       if (body.branding) {
-        setBranding((prev) => ({
-          ...prev,
-          brandName: body.branding?.brandName ?? prev.brandName,
-          logoUrl: body.branding?.logoUrl ?? logoUrl,
-        }));
-      }
-    },
-    [businessSlug],
-  );
-
-  const uploadLogo = React.useCallback(
-    async (file: File) => {
-      setUploadingLogo(true);
-      setBrandingStatus("idle");
-      setBrandingError(null);
-
-      try {
-        const storage = supabase.storage.from(LOGO_BUCKET);
-        const result = await uploadBrandingLogo({
-          storage,
-          businessId,
-          file,
-          persistLogoUrl: persistUploadedLogoUrl,
+        setBranding({
+          brandName: body.branding.brandName ?? "",
+          logoUrl: body.branding.logoUrl ?? "",
+          theme: resolveBrandTheme(body.branding.theme),
         });
-
-        setBranding((prev) => ({ ...prev, logoUrl: result.logoUrl }));
-      } catch (error) {
-        console.error(error);
-        setBrandingStatus("error");
-        setBrandingError(error instanceof Error ? error.message : "Unable to upload logo.");
-      } finally {
-        setUploadingLogo(false);
       }
-    },
-    [businessId, persistUploadedLogoUrl],
-  );
+    }
 
-  const onLogoFileChange = React.useCallback(
-    async (event: React.ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      await uploadLogo(file);
-      event.target.value = "";
-    },
-    [uploadLogo],
-  );
+    try {
+      if (logoFile) {
+        await uploadBrandingLogo({
+          storage: supabase.storage.from(LOGO_BUCKET),
+          businessId,
+          file: logoFile,
+          persistLogoUrl: persistBranding,
+        });
+        setLogoFile(null);
+      } else {
+        await persistBranding(branding.logoUrl);
+      }
+      setBrandingStatus("success");
+      router.refresh();
+    } catch (error) {
+      console.error(error);
+      setBrandingStatus("error");
+      setBrandingError(error instanceof Error ? error.message : "Unable to save branding.");
+    } finally {
+      setSavingBranding(false);
+    }
+  }, [branding, businessId, businessSlug, logoFile, router]);
 
-  const logoPreviewUrl = branding.logoUrl.trim();
+  function onLogoFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const validation = isSupportedLogoFile(file);
+    setBrandingStatus("idle");
+    setBrandingError(validation.ok ? null : validation.error);
+    if (validation.ok) setLogoFile(file);
+  }
+
+  const logoPreviewUrl = draftLogoUrl || branding.logoUrl.trim();
   const logoUrlWarning = getLogoUrlWarning(branding.logoUrl);
 
   return (
@@ -168,8 +141,8 @@ export default function WorkspaceSettingsForm({ businessSlug, businessId, initia
 
       <Card>
         <CardHeader className="space-y-1">
-          <h2 className="text-lg font-semibold">Branding</h2>
-          <p className="text-sm text-muted-foreground">Brand identity shown across business views and staff IDs.</p>
+          <h2 id="branding" className="scroll-mt-20 text-lg font-semibold">Branding</h2>
+          <p className="text-sm text-muted-foreground">Choose how this business looks across its branches.</p>
         </CardHeader>
         <CardContent className="space-y-3">
           {brandingError && (
@@ -177,60 +150,65 @@ export default function WorkspaceSettingsForm({ businessSlug, businessId, initia
               {brandingError}
             </p>
           )}
-          <div className="space-y-1">
-            <label className="text-sm font-medium text-foreground">Brand name</label>
-            <Input
-              value={branding.brandName}
-              onChange={(event) => setBranding((prev) => ({ ...prev, brandName: event.target.value }))}
-              placeholder="If empty, uses workspace name"
-              disabled={brandingDisabled}
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-foreground">Logo upload</label>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/png,image/jpeg"
-              onChange={onLogoFileChange}
-              className="hidden"
-              disabled={brandingDisabled}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              disabled={brandingDisabled}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              {uploadingLogo ? "Uploading…" : "Upload logo"}
-            </Button>
-            <p className="text-xs text-muted-foreground">PNG or JPEG only, up to 2MB.</p>
-            {logoPreviewUrl && (
-              <div className="rounded-md border p-2 w-fit">
-                <img
-                  src={logoPreviewUrl}
-                  alt="Workspace logo preview"
-                  className="h-16 w-auto max-w-56 object-contain"
+          <div className="grid items-start gap-6 lg:grid-cols-2">
+            <div className="min-w-0 space-y-4">
+              <div className="space-y-1">
+                <label htmlFor="workspace-brand-name" className="text-sm font-medium text-foreground">Brand name</label>
+                <Input
+                  id="workspace-brand-name"
+                  value={branding.brandName}
+                  onChange={(event) => setBranding((prev) => ({ ...prev, brandName: event.target.value }))}
+                  placeholder="If empty, uses workspace name"
+                  disabled={brandingDisabled}
                 />
               </div>
-            )}
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-foreground">Logo (optional)</p>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  onChange={onLogoFileChange}
+                  className="hidden"
+                  disabled={brandingDisabled}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={brandingDisabled}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {logoPreviewUrl ? "Change logo" : "Choose logo"}
+                </Button>
+                <p className="text-xs text-muted-foreground">PNG or JPEG only, up to 2MB.</p>
+                {logoPreviewUrl && <Button type="button" variant="ghost" disabled={brandingDisabled}
+                  onClick={() => { setLogoFile(null); setBranding((previous) => ({ ...previous, logoUrl: "" })); setBrandingStatus("idle"); }}>
+                  Remove logo
+                </Button>}
+              </div>
+              <details className="space-y-1">
+                <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium">Use an image link</summary>
+                <label htmlFor="workspace-logo-url" className="text-sm font-medium text-foreground">Logo URL</label>
+                <Input
+                  id="workspace-logo-url"
+                  value={branding.logoUrl}
+                  onChange={(event) => { setLogoFile(null); setBranding((prev) => ({ ...prev, logoUrl: event.target.value })); }}
+                  placeholder="https://example.com/logo.png"
+                  disabled={brandingDisabled}
+                />
+                <p className="text-xs text-muted-foreground">Any http(s) image URL is allowed.</p>
+                {logoUrlWarning && <p className="text-xs text-amber-700">{logoUrlWarning}</p>}
+              </details>
+              <BrandThemeOptions value={branding.theme} disabled={brandingDisabled}
+                onChange={(theme) => { setBranding((previous) => ({ ...previous, theme })); setBrandingStatus("idle"); }} />
+            </div>
+            <BrandPreview theme={branding.theme} businessName={branding.brandName.trim() || businessName} logoUrl={logoPreviewUrl} />
           </div>
-          <div className="space-y-1">
-            <label className="text-sm font-medium text-foreground">Logo URL</label>
-            <Input
-              value={branding.logoUrl}
-              onChange={(event) => setBranding((prev) => ({ ...prev, logoUrl: event.target.value }))}
-              placeholder="https://example.com/logo.png"
-              disabled={brandingDisabled}
-            />
-            <p className="text-xs text-muted-foreground">Any http(s) image URL is allowed.</p>
-            {logoUrlWarning && <p className="text-xs text-amber-700">{logoUrlWarning}</p>}
-          </div>
-          <div className="flex items-center gap-3">
-            <Button type="button" disabled={brandingDisabled} onClick={saveBranding}>
+          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
+            <Button type="button" size="lg" disabled={brandingDisabled} onClick={saveBranding}>
               {savingBranding ? "Saving…" : "Save branding"}
             </Button>
-            {brandingStatus === "success" && <span className="text-sm text-emerald-700">Branding saved.</span>}
+            {brandingStatus === "success" && <span role="status" className="text-sm text-foreground">Branding saved.</span>}
             {brandingStatus === "error" && !brandingError && (
               <span className="text-sm text-destructive">Unable to save branding.</span>
             )}
@@ -238,18 +216,6 @@ export default function WorkspaceSettingsForm({ businessSlug, businessId, initia
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader className="space-y-1">
-          <h2 className="text-lg font-semibold">Other settings</h2>
-          <p className="text-sm text-muted-foreground">Not available yet in preview.</p>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm text-muted-foreground">
-            Labels, receipt defaults, SOP, POS defaults, and other workspace settings are temporarily disabled while
-            settings storage is being finalized.
-          </p>
-        </CardContent>
-      </Card>
     </div>
   );
 }

@@ -22,7 +22,9 @@ begin
   select h.id,b.id,r.entity_id into strict house,branch,owner
   from public.houses h join public.branches b on b.house_id=h.id
   join public.house_roles r on r.house_id=h.id and r.role='house_owner'
-  where h.slug='agui-local-hr' and b.name='Main Branch';
+  where h.slug='agui-local-hr'
+  order by (b.name='Main Branch') desc, b.id
+  limit 1;
   perform set_config('request.jwt.claim.sub',owner::text,true);
   insert into workspace_internal.branch_allowances(house_id,allowance)
   select house,count(*)+1 from public.branches b where b.house_id=house
@@ -53,6 +55,19 @@ begin
     raise exception 'Pairing did not enforce one-time use';
   end if;
   if public.operations_get_hq_device('another-house',token) is not null then raise exception 'Cross-House read'; end if;
+  perform public.save_workspace_brand_theme(house,'amber','{}');
+  if public.get_workspace_brand_theme(house) is distinct from 'amber' then raise exception 'Owner could not read saved theme'; end if;
+  perform set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);
+  if public.get_workspace_brand_theme(house) is not null then raise exception 'Foreign actor could read branding preference'; end if;
+  begin
+    perform public.save_workspace_brand_theme(house,'ocean','{}');
+    raise exception 'Foreign actor could change branding preference';
+  exception when insufficient_privilege then null;
+  end;
+  perform set_config('request.jwt.claim.sub',owner::text,true);
+  if public.operations_get_hq_device('agui-local-hr',token)#>>'{branding,theme}' is distinct from 'amber' then
+    raise exception 'Paired device did not receive the current House theme';
+  end if;
   if public.operations_get_hq_device('agui-local-hr',token)->'balances'
     @> jsonb_build_array(jsonb_build_object('branch_id',other_branch)) then raise exception 'Cross-branch stock read'; end if;
   if public.operations_get_hq_device('agui-local-hr',token)->'dispatchers'

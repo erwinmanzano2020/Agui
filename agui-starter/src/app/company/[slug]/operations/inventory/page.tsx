@@ -6,6 +6,7 @@ import type { HeldStock, ProcessingData } from "@/lib/operations-processing.type
 import { loadBusinessBySlug } from "@/lib/workspaces/server";
 import { MovementHistory, type MovementFilters } from "./movement-history";
 import { stationPrimary, stationSecondary } from "../station-controls";
+import { BusinessMark } from "@/components/ui/business-mark";
 
 export const dynamic = "force-dynamic";
 
@@ -39,9 +40,12 @@ export default async function OperationsInventory({ params, searchParams }: {
   return (
     <main className="mx-auto max-w-5xl space-y-6 py-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm">{house.brand_name || house.name} · Operations</p>
-          <h1 className="text-2xl font-semibold">Inventory</h1>
+        <div className="flex min-w-0 items-center gap-3">
+          <BusinessMark name={house.brand_name || house.name || "Inventory"} url={house.logo_url} />
+          <div className="min-w-0">
+            <p className="text-sm [overflow-wrap:anywhere]">{house.brand_name || house.name} · Operations</p>
+            <h1 className="text-2xl font-semibold">Inventory</h1>
+          </div>
         </div>
         <nav aria-label="Stock operations" className="flex flex-wrap gap-3">
           <Link className={stationSecondary + " inline-flex items-center"}
@@ -70,7 +74,7 @@ export default async function OperationsInventory({ params, searchParams }: {
             {balances.map((item) => (
               <li className="flex flex-wrap items-center justify-between gap-2 py-3"
                 key={`${item.branch_id}/${item.house_item_id}`}>
-                <div><p className="font-medium">{item.product_name}</p><p className="text-sm">{item.branch_name}{item.sku ? ` · ${item.sku}` : ""}</p></div>
+                <div className="min-w-0 [overflow-wrap:anywhere]"><p className="font-medium">{item.product_name}</p><p className="text-sm">{item.branch_name}{item.sku ? ` · ${item.sku}` : ""}</p></div>
                 <p className="font-semibold tabular-nums">{amount.format(item.quantity)} {item.unit}</p>
               </li>
             ))}

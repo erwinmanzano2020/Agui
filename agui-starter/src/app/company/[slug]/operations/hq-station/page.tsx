@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireAuth } from "@/lib/auth/require-auth";
 import { loadBusinessBySlug } from "@/lib/workspaces/server";
 import { StationTask } from "../station-task";
+import { BusinessMark } from "@/components/ui/business-mark";
 
 export const dynamic = "force-dynamic";
 
@@ -17,11 +18,15 @@ export default async function HQStation({ params }: { params: Promise<{ slug: st
   if (error || !data) throw new Error("Could not open HQ Station.");
   const { data: deviceSetup } = data.can_manage
     ? await supabase.rpc("operations_hq_device_setup", { p_house: house.id }) : { data: null };
+  const businessName = house.brand_name || house.name || "HQ Station";
   return (
     <main className="mx-auto max-w-4xl space-y-6 py-4 sm:py-10">
-      <header>
-        <p className="text-sm">{house.brand_name || house.name}{data.branches.length === 1 ? ` · ${data.branches[0].name}` : ""}</p>
-        <h1 className="mt-1 text-3xl font-semibold">HQ Station</h1>
+      <header className="flex items-center gap-3">
+        <BusinessMark name={businessName} url={house.logo_url} />
+        <div className="min-w-0">
+          <p className="break-words text-sm">{businessName}{data.branches.length === 1 ? ` · ${data.branches[0].name}` : ""}</p>
+          <h1 className="mt-1 text-3xl font-semibold">HQ Station</h1>
+        </div>
       </header>
       <div className="grid gap-3 md:grid-cols-3">
         <StationTask task="receive" href={`${root}/staff-station`} />

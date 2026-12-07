@@ -4,7 +4,9 @@ create temp table catalog_test as
 select h.id house_id,b.id branch_id,h.guild_id,h.house_type,
   gen_random_uuid() manager,gen_random_uuid() staff,gen_random_uuid() other_house,gen_random_uuid() other_manager
 from public.houses h join public.branches b on b.house_id=h.id
-where h.slug='agui-local-hr' and b.name='Main Branch';
+where h.slug='agui-local-hr'
+order by (b.name='Main Branch') desc, b.id
+limit 1;
 
 insert into public.entities(id,display_name)
 select manager,'Catalog QA Manager' from catalog_test
@@ -41,6 +43,7 @@ declare
   data jsonb;
   entries jsonb;
   receipt jsonb;
+  bulk jsonb := '[{"product":{"sku":"QA-BULK-A","name":"QA Bulk A","unit":"box","department":"","category":"QA Bulk","group":"QA Bulk Items","card_by":"brand","brand":"First","whole":"yes"}},{"product":{"sku":"QA-BULK-B","name":"QA Bulk B","unit":"box","department":"","category":"QA Bulk","group":"QA Bulk Items","card_by":"brand","brand":"Second","whole":"yes"}}]';
 begin
   select * into strict t from catalog_test;
   perform set_config('request.jwt.claim.sub',t.other_manager::text,true);
@@ -48,6 +51,35 @@ begin
   select (g->>'id')::uuid into strict foreign_group
     from jsonb_array_elements(public.operations_get_catalog_groups(t.other_house)) g where g->>'name'='QA Eggs';
 
+  perform set_config('request.jwt.claim.sub',t.manager::text,true);
+  if public.operations_bulk_add_products(t.house_id, bulk) <> 2 then
+    raise exception 'Bulk save did not add both variants';
+  end if;
+  if public.operations_bulk_add_products(t.house_id, bulk) <> 0 then
+    raise exception 'Repeating the upload added duplicates';
+  end if;
+  begin
+    perform public.operations_bulk_add_products(t.house_id, jsonb_build_array(
+      jsonb_set(jsonb_set(bulk->0, '{product,sku}', '"QA-BULK-ROLLBACK"'), '{product,brand}', '"Third"'),
+      jsonb_set(bulk->1, '{product,unit}', '"kg"')
+    ));
+    raise exception 'Existing SKU accepted a different unit';
+  exception when invalid_parameter_value then null;
+  end;
+  if public.operations_product_lifecycle(t.house_id) @> '[{"sku":"QA-BULK-ROLLBACK"}]' then
+    raise exception 'A failed upload left a product behind';
+  end if;
+  begin
+    perform public.operations_bulk_add_products(t.other_house, bulk);
+    raise exception 'Cross-House bulk write accepted';
+  exception when insufficient_privilege then null;
+  end;
+  perform set_config('request.jwt.claim.sub',t.staff::text,true);
+  begin
+    perform public.operations_bulk_add_products(t.house_id, bulk);
+    raise exception 'Staff bulk write accepted';
+  exception when insufficient_privilege then null;
+  end;
   perform set_config('request.jwt.claim.sub',t.manager::text,true);
   begin
     perform public.operations_create_catalog_variant(t.house_id,gen_random_uuid(),

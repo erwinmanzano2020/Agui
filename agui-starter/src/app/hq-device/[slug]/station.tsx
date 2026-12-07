@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { DispatchForm } from "@/app/company/[slug]/operations/hq-station/send/dispatch-form";
 import { StationTask } from "@/app/company/[slug]/operations/station-task";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { BusinessMark } from "@/components/ui/business-mark";
+import { resolveBrandTheme } from "@/lib/settings/brand-theme";
 import { stationControl, stationPrimary, stationSecondary } from "@/app/company/[slug]/operations/station-controls";
 import type { Database } from "@/lib/db.types";
 import styles from "@/app/company/[slug]/operations/station-frame.module.css";
@@ -32,13 +34,18 @@ export function DeviceStation({ slug, device }: { slug: string; device: Device }
     </form>
   </main></div>;
 
-  return <div className="agui-hq min-h-dvh" data-hq-shell><div data-workspace-shell>
+  return <div className="agui-hq min-h-dvh" data-hq-shell>
+    <div data-workspace-shell className="workspace-theme" data-brand-theme={resolveBrandTheme(device.branding?.theme)}>
     <main className={styles.page}>
     {stage !== "dispatch" && <section className="mx-auto max-w-4xl space-y-5 px-4 py-8">
       <header className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm text-muted-foreground">{device.label} · {device.branches[0]?.name}</p>
-          <h1 className="text-3xl font-semibold tracking-tight">{stage === "home" ? "HQ Station" : "Who is releasing the stock?"}</h1>
+        <div className="flex min-w-0 items-center gap-3">
+          {device.branding && <BusinessMark name={device.branding.name} url={device.branding.logoUrl} />}
+          <div className="min-w-0">
+            {device.branding && <p className="break-words font-semibold">{device.branding.name}</p>}
+            <p className="break-words text-sm text-muted-foreground">{device.label} · {device.branches[0]?.name}</p>
+            <h1 className="text-3xl font-semibold tracking-tight">{stage === "home" ? "HQ Station" : "Who is releasing the stock?"}</h1>
+          </div>
         </div>
         <ThemeToggle className="size-11 shrink-0 p-0" />
       </header>

@@ -29,6 +29,7 @@ export default async function CompanySettingsPage({ params }: { params: Promise<
       <WorkspaceSettingsForm
         businessSlug={business.slug ?? slug}
         businessId={business.id}
+        businessName={business.name ?? business.slug ?? "Your business"}
         canEdit={canEdit}
         initialValues={workspaceSettings}
       />

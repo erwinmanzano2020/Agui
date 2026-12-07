@@ -112,8 +112,6 @@ export async function uploadBrandingLogo(input: UploadLogoInput): Promise<{ logo
     .filter((candidate) => candidate !== extension)
     .map((candidate) => `houses/${input.businessId}/branding/logo.${candidate}`);
 
-  await input.storage.remove(removePaths);
-
   const uploadResult = await withTimeout(
     input.storage.upload(path, input.file, {
       upsert: true,
@@ -132,6 +130,7 @@ export async function uploadBrandingLogo(input: UploadLogoInput): Promise<{ logo
   const logoUrl = data.publicUrl;
 
   await input.persistLogoUrl(logoUrl);
+  await input.storage.remove(removePaths);
 
   return { logoUrl };
 }

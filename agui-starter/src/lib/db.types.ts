@@ -1755,7 +1755,12 @@ export interface Database {
       operations_get_hq_device: FunctionDefinition<{ p_slug: string; p_session: string },
         (Database["public"]["Functions"]["operations_get_hq_dispatch"]["Returns"] & {
           label: string; dispatchers: { id: string; name: string }[];
+          branding?: { name: string; logoUrl: string | null; theme: string };
         }) | null>;
+      get_workspace_brand_theme: FunctionDefinition<{ p_house: string }, string | null>;
+      save_workspace_brand_theme: FunctionDefinition<{
+        p_house: string; p_theme: string; p_branding: { brand_name?: string | null; logo_url?: string | null };
+      }, undefined>;
       operations_hq_device_release: FunctionDefinition<{
         p_slug: string; p_session: string; p_dispatcher: string; p_pin: string; p_destination: string;
         p_request: string; p_lines: { product: string; entries: Record<string, string> }[];
@@ -1840,6 +1845,7 @@ export interface Database {
         p_house: string; p_request: string; p_info: Json; p_whole: boolean;
         p_units: { label: string; factor: string; whole: boolean }[];
       }, string>;
+      operations_bulk_add_products: FunctionDefinition<{ p_house: string; p_rows: Json }, number>;
       operations_edit_catalog_variant: FunctionDefinition<{
         p_house: string; p_product: string; p_version: string; p_info: Json; p_whole: boolean;
         p_units: { label: string; factor: string; whole: boolean }[];
