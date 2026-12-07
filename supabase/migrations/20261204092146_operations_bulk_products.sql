@@ -30,7 +30,12 @@ begin
       raise invalid_parameter_value using message = 'Check the SKU, stock unit, and whole number setting';
     end if;
 
-    select coalesce(nullif(trim(i.uom), ''), 'Unit') into existing_unit from public.house_items hi
+    -- Match the receipt-first stock unit used by the catalog preview.
+    select coalesce((
+      select r.unit from operations_internal.receipts r
+      where (r.house_id,r.house_item_id)=(hi.house_id,hi.id) limit 1
+    ), nullif(trim(i.uom), ''), 'Unit') into existing_unit
+    from public.house_items hi
     join public.items i on i.id = hi.item_id
     where hi.house_id = p_house and lower(trim(hi.sku)) = lower(row_sku);
     if found then

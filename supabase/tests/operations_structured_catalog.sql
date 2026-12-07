@@ -30,6 +30,20 @@ begin
 end;
 $$;
 
+do $$
+declare
+  t catalog_test%rowtype;
+  request_id uuid := gen_random_uuid();
+  product_id uuid;
+begin
+  select * into strict t from catalog_test;
+  perform set_config('request.jwt.claim.sub',t.manager::text,true);
+  product_id := public.operations_add_product(t.house_id,request_id,'QA Legacy SKU','box','QA-BULK-LEGACY');
+  perform public.operations_receive_stock(t.house_id,t.branch_id,product_id,1,gen_random_uuid());
+  update public.items set uom='pack' where id=request_id;
+end;
+$$;
+
 set local role authenticated;
 do $$
 declare
@@ -52,6 +66,11 @@ begin
     from jsonb_array_elements(public.operations_get_catalog_groups(t.other_house)) g where g->>'name'='QA Eggs';
 
   perform set_config('request.jwt.claim.sub',t.manager::text,true);
+  if not public.operations_product_lifecycle(t.house_id) @> '[{"sku":"QA-BULK-LEGACY","base_unit":"box"}]'
+    or public.operations_bulk_add_products(t.house_id,
+      '[{"product":{"sku":"QA-BULK-LEGACY","unit":"box","whole":"yes"}}]') <> 0 then
+    raise exception 'Existing SKU did not use its receipt unit for upload';
+  end if;
   if public.operations_bulk_add_products(t.house_id, bulk) <> 2 then
     raise exception 'Bulk save did not add both variants';
   end if;
