@@ -93,7 +93,8 @@ export function AppShell({
 
   if (stationHome) {
     return (
-      <div data-hq-shell className="agui-hq min-h-screen">
+      <div data-hq-shell data-movement-station={/\/inventory\/?$/.test(pathname ?? "") ? undefined : ""}
+        className="agui-hq min-h-screen">
         <header data-hq-header className="sticky top-0 z-20 border-b border-border bg-card text-[color:hsl(var(--fg-hsl))]">
           <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
             <Link href={stationHome} className="inline-flex min-h-11 items-center gap-2 !text-[color:hsl(var(--fg-hsl))]">

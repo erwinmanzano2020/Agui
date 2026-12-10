@@ -10,6 +10,8 @@ import { BatchPicker, BatchRows } from "./batch-entries";
 import { TemplateForm } from "./template-form";
 import { saveWork } from "./actions";
 import { StationReceipt, StationReviewLines } from "../../station-summary";
+import { confirmDeviceWork } from "@/app/hq-device/[slug]/actions";
+import { OperatorFields, type StationOperator } from "@/app/hq-device/[slug]/operator-fields";
 
 const panel = "min-w-0 space-y-3 rounded-2xl border border-border bg-card p-4";
 const card = "min-h-24 rounded-2xl border border-border bg-card p-4 text-left hover:border-current focus-visible:outline-2";
@@ -67,8 +69,9 @@ function reviewCounts(rows: StockLine[]) {
   }));
 }
 
-export function ProcessingStation({ slug, data, initialView, initialBatch }: {
+export function ProcessingStation({ slug, data, initialView, initialBatch, device }: {
   slug: string; data: ProcessingData; initialView: View; initialBatch?: string;
+  device?: { home: string; people: StationOperator[]; onHome: () => void };
 }) {
   const router = useRouter();
   const [view, setView] = useState<View>(initialView);
@@ -98,6 +101,8 @@ export function ProcessingStation({ slug, data, initialView, initialBatch }: {
   const [receipt, setReceipt] = useState<{ id: string; name: string; branch: string; finished: StockLine[] } | null>(null);
   const [error, setError] = useState("");
   const [stale, setStale] = useState(false);
+  const [employee, setEmployee] = useState("");
+  const [pin, setPin] = useState("");
   const [pending, startTransition] = useTransition();
   const peopleButton = useRef<HTMLButtonElement>(null);
   const attempt = useRef<{ fingerprint: string; id: string } | null>(null);
@@ -270,7 +275,7 @@ export function ProcessingStation({ slug, data, initialView, initialBatch }: {
     setError("");
     startTransition(async () => {
       try {
-        const result = await saveWork(slug, review);
+        const result = device ? await confirmDeviceWork(slug, employee, pin, review) : await saveWork(slug, review);
         if (result.error) {
           setError(result.error);
           if (result.stale) {
@@ -310,6 +315,8 @@ export function ProcessingStation({ slug, data, initialView, initialBatch }: {
         }
       } catch {
         setError("Could not confirm the save. Try again with the same batch.");
+      } finally {
+        setPin("");
       }
     });
   }
@@ -338,7 +345,8 @@ export function ProcessingStation({ slug, data, initialView, initialBatch }: {
     readyTotal.set(key, { name: line.name, unit: line.unit, quantity: line.quantity + (readyTotal.get(key)?.quantity ?? 0) });
   }
 
-  if (receipt) return <StationReceipt title="Batch finished" reference={receipt.id} home={`/company/${slug}/operations/hq-station`}
+  if (receipt) return <StationReceipt title="Batch finished" reference={receipt.id}
+    home={device?.home ?? `/company/${slug}/operations/hq-station`} onHome={device?.onHome}
     next={<button className={stationSecondary} onClick={() => setReceipt(null)}>View history</button>}>
     <p className="font-semibold">{receipt.name} · {receipt.branch}</p>
     {receipt.finished.length > 0 && <div>
@@ -347,11 +355,14 @@ export function ProcessingStation({ slug, data, initialView, initialBatch }: {
     </div>}
   </StationReceipt>;
 
-  return <main className={`mx-auto max-w-6xl space-y-4 px-3 py-4 sm:px-5 sm:py-6 ${draft ? "hq-processing-draft" : ""}`}>
+  return <main className={`hq-processing-workspace mx-auto max-w-6xl space-y-4 px-3 py-4 sm:px-5 sm:py-6 ${draft ? "hq-processing-draft" : ""}`}>
     {notice && <p role="status" className={panel}>{notice}</p>}
     {!draft ? <>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-        <h1 className="text-2xl font-semibold">Processing</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          {device && <button type="button" className={stationSecondary} onClick={device.onHome}>Back to HQ Station</button>}
+          <h1 className="text-2xl font-semibold">Processing</h1>
+        </div>
         <nav aria-label="Processing views" className="flex flex-wrap gap-2">
           {([
             ["new", "New batch"], ["ongoing", `Continue a batch (${ongoing.length})`], ["history", "History"],
@@ -429,7 +440,7 @@ export function ProcessingStation({ slug, data, initialView, initialBatch }: {
           <input className={stationControl} maxLength={100} value={draft.name}
             onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
         </label>}
-        {!draft.revision && data.branches.length > 1 && <label className="text-sm font-medium">Branch
+        {!draft.revision && data.branches.length > 1 && <label className="text-sm font-medium">Process at
           <select id="processing-branch" className={stationControl} value={draft.branch}
             onChange={(event) => setDraft({ ...draft, branch: event.target.value })}>
             <option value="">Choose a branch</option>
@@ -547,6 +558,8 @@ export function ProcessingStation({ slug, data, initialView, initialBatch }: {
           <ReviewCounts title="New output" rows={reviewCounts(outputs)} output />
         </div>
         <p className="text-sm"><strong>Processed by</strong> · {processors.join(", ")}</p>
+        {device && <OperatorFields people={device.people} employee={employee} setEmployee={setEmployee}
+          pin={pin} setPin={setPin} label="Recorded by" pending={pending} />}
         {decision === "check" ? <>
           <h3 className="text-xl font-semibold">Is the whole batch ready to close?</h3>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -594,7 +607,7 @@ export function ProcessingStation({ slug, data, initialView, initialBatch }: {
         {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <button className={stationSecondary} disabled={pending} onClick={() => setReview(null)}>Edit batch</button>
-          <button className={processingPrimary} disabled={pending} onClick={confirm}>
+          <button className={processingPrimary} disabled={pending || Boolean(device && (!employee || pin.length !== 6))} onClick={confirm}>
             {pending ? "Saving…" : labels[review.p_action]}
           </button>
         </div>

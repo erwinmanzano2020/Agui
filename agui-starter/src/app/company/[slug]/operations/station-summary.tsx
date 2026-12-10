@@ -4,10 +4,10 @@ import { stationPrimary } from "./station-controls";
 import { showQuantities, StockProductLabel, type StockLine } from "./station-quantity";
 import styles from "./station-frame.module.css";
 
-export function StationReviewLines({ lines }: { lines: StockLine[] }) {
+export function StationReviewLines({ lines, emphasizeVariant = false }: { lines: StockLine[]; emphasizeVariant?: boolean }) {
   return <ul className="divide-y divide-border">
     {lines.map((line) => <li key={line.product.id} className="flex items-start justify-between gap-3 py-3">
-      <StockProductLabel product={line.product} />
+      <StockProductLabel product={line.product} emphasizeVariant={emphasizeVariant} />
       <strong className="max-w-[48%] shrink-0 text-right text-lg tabular-nums">{showQuantities(line)}</strong>
     </li>)}
   </ul>;

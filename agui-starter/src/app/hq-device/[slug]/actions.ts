@@ -5,19 +5,41 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { ReleaseOutcome, ReleaseRequest } from "@/app/company/[slug]/operations/hq-station/send/actions";
+import type { DeliveryLine, ReceivingDetails } from "@/app/company/[slug]/operations/types";
+import type { WorkRequest } from "@/lib/operations-processing.types";
 
 const slugPattern = /^[a-z0-9-]+$/;
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const cookieName = "agui-hq-device";
+const deviceMessages = {
+  device: "This device needs to be paired again.",
+  forbidden: "This staff member does not have permission for this task at the paired branch.",
+  locked: "Too many wrong PIN attempts. Wait five minutes or contact the workspace owner.",
+  pin: "Incorrect PIN. Try again.",
+};
+
+function refreshStation(slug: string) {
+  const operations = `/company/${slug}/operations`;
+  revalidatePath(`/hq-device/${slug}`);
+  revalidatePath(`${operations}/inventory`);
+  revalidatePath(`${operations}/hq-station/send`);
+  revalidatePath(`${operations}/hq-station/processing`);
+  revalidatePath(`${operations}/staff-station`);
+}
 
 export async function loadPairedDevice(slug: string) {
   if (!slugPattern.test(slug)) return null;
   const session = (await cookies()).get(cookieName)?.value;
   if (!session) return null;
   const db = await createServerSupabaseClient();
-  const { data, error } = await db.rpc("operations_get_hq_device", { p_slug: slug, p_session: session });
+  const args = { p_slug: slug, p_session: session };
+  const [{ data, error }, { data: tasks, error: taskError }] = await Promise.all([
+    db.rpc("operations_get_hq_device", args), db.rpc("operations_get_paired_tasks", args),
+  ]);
   if (error) throw new Error("Could not load HQ Station.");
-  return data;
+  // The existing Send station can load while the additive migration is rolling out.
+  if (taskError && taskError.code !== "PGRST202") throw new Error("Could not load station tasks.");
+  return data ? { ...data, tasks } : null;
 }
 
 export async function pairHqDevice(slug: string, _state: { error?: string }, form: FormData): Promise<{ error?: string }> {
@@ -40,7 +62,7 @@ export async function confirmDeviceRelease(slug: string, dispatcher: string, pin
     return { error: "Check the dispatcher, destination, and six-digit PIN.", retry: false };
   }
   const db = await createServerSupabaseClient();
-  const { data, error } = await db.rpc("operations_hq_device_release", {
+  const { data, error } = await db.rpc("operations_hq_device_release_checked", {
     p_slug: slug, p_session: session, p_dispatcher: dispatcher, p_pin: pin,
     p_destination: request.destination, p_request: request.id, p_lines: request.lines, p_handoff: request.handoff,
   });
@@ -50,16 +72,46 @@ export async function confirmDeviceRelease(slug: string, dispatcher: string, pin
   if (error?.code === "23505") return { error: "This reference is linked to another dispatch. Ask the owner to check Release history.", retry: true };
   if (error || !data) return { error: "Could not confirm the release. Try again with the same dispatch.", retry: true };
   if (data.status === "released") {
-    revalidatePath(`/hq-device/${slug}`);
-    revalidatePath(`/company/${slug}/operations/hq-station/send`);
-    revalidatePath(`/company/${slug}/operations/inventory`);
+    refreshStation(slug);
     return { id: data.id };
   }
-  const messages = {
-    device: "This device needs to be paired again.",
-    forbidden: "This staff member does not have permission to release stock at this branch.",
-    locked: "Too many wrong PIN attempts. Wait five minutes or contact the workspace owner.",
-    pin: "Incorrect PIN. Try again.",
+  return { error: deviceMessages[data.status], retry: false };
+}
+
+export async function confirmDeviceReceipt(slug: string, employee: string, pin: string,
+  request: { request: string; lines: DeliveryLine[]; details: ReceivingDetails }) {
+  const session = (await cookies()).get(cookieName)?.value;
+  if (!session || !slugPattern.test(slug)) return { error: deviceMessages.device, retry: false };
+  if (![employee, request.request].every((id) => idPattern.test(id)) || !/^[0-9]{6}$/.test(pin)) {
+    return { error: "Choose the receiver and enter their six-digit PIN.", retry: false };
+  }
+  const db = await createServerSupabaseClient();
+  const { data, error } = await db.rpc("operations_hq_device_receive", {
+    p_slug: slug, p_session: session, p_employee: employee, p_pin: pin,
+    p_request: request.request, p_lines: request.lines, p_details: request.details,
+  });
+  if (error && ["22023", "23514", "42501"].includes(error.code)) return {
+    error: error.message, retry: false, product: idPattern.test(error.details ?? "") ? error.details : undefined,
   };
-  return { error: messages[data.status], retry: false };
+  if (error || !data) return { error: "Could not confirm the delivery. Try again with the same delivery.", retry: true };
+  if (data.status !== "received") return { error: deviceMessages[data.status], retry: false };
+  refreshStation(slug);
+  return { delivery: { id: data.id, product_count: data.product_count } };
+}
+
+export async function confirmDeviceWork(slug: string, employee: string, pin: string, request: WorkRequest) {
+  const session = (await cookies()).get(cookieName)?.value;
+  if (!session || !slugPattern.test(slug)) return { error: deviceMessages.device };
+  if (![employee, request.p_request, request.p_work, request.p_branch].every((id) => idPattern.test(id))
+    || !/^[0-9]{6}$/.test(pin)) return { error: "Choose who is recording this batch and enter their six-digit PIN." };
+  const db = await createServerSupabaseClient();
+  const { data, error } = await db.rpc("operations_hq_device_process", {
+    p_slug: slug, p_session: session, p_employee: employee, p_pin: pin, p_work: request,
+  });
+  if (error?.code === "40001") return { error: error.message, stale: true };
+  if (error && ["22023", "23514", "23505", "42501"].includes(error.code)) return { error: error.message };
+  if (error || !data) return { error: "Could not confirm the save. Try again with the same batch." };
+  if (data.status !== "saved") return { error: deviceMessages[data.status] };
+  refreshStation(slug);
+  return { revision: data.revision };
 }

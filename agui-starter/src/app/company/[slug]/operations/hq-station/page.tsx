@@ -20,15 +20,18 @@ export default async function HQStation({ params }: { params: Promise<{ slug: st
     ? await supabase.rpc("operations_hq_device_setup", { p_house: house.id }) : { data: null };
   const businessName = house.brand_name || house.name || "HQ Station";
   return (
-    <main className="mx-auto max-w-4xl space-y-6 py-4 sm:py-10">
+    <main className="hq-station-home mx-auto max-w-4xl space-y-6 py-4 sm:py-10">
       <header className="flex items-center gap-3">
         <BusinessMark name={businessName} url={house.logo_url} />
         <div className="min-w-0">
-          <p className="break-words text-sm">{businessName}{data.branches.length === 1 ? ` · ${data.branches[0].name}` : ""}</p>
-          <h1 className="mt-1 text-3xl font-semibold">HQ Station</h1>
+          <h1 className="text-3xl font-semibold">HQ Station</h1>
+          <p className="mt-1 flex flex-wrap items-baseline gap-2 text-sm">
+            <span className="break-words text-muted-foreground">{businessName}</span>
+            {data.branches.length === 1 && <span className="hq-station-branch wrap-anywhere">{data.branches[0].name}</span>}
+          </p>
         </div>
       </header>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid auto-rows-fr gap-3 md:grid-cols-3 md:gap-4">
         <StationTask task="receive" href={`${root}/staff-station`} />
         {data.can_manage && <StationTask task="send" href={`${root}/hq-station/send`} />}
         {data.branches.length > 0 && <StationTask task="processing" href={`${root}/hq-station/processing`} />}
