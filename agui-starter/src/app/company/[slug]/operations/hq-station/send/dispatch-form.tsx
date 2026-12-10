@@ -13,21 +13,24 @@ import { addDestination, releaseStock, type HQHandoff, type ReleaseRequest } fro
 import { confirmDeviceRelease } from "@/app/hq-device/[slug]/actions";
 
 const panel = "min-w-0 space-y-4 rounded-xl border border-border bg-card p-5 shadow-sm";
+const dispatchChoice = stationSecondary + " hq-choice relative min-h-16 min-w-0 wrap-anywhere px-7 text-lg font-semibold";
 const blankHandoff = { checkedBy: "", mode: "" as "" | HQHandoff["handoff_mode"], name: "" };
 
 function PeopleOptions({ people }: { people: HQDispatch["people"] }) {
   return people.map((person) => <option key={person.id} value={person.id}>
-    {person.name}{person.id === "self" ? " (you)" : person.code ? ` · ${person.code}` : ""}
+    {person.id === "self" && person.name.includes("@") ? "You" : person.name}
+    {person.id === "self" && !person.name.includes("@") ? " (you)" : person.code ? ` · ${person.code}` : ""}
   </option>);
 }
 
 export function DispatchForm({ slug, data, startInHistory, device }: {
   slug: string; data: HQDispatch; startInHistory: boolean;
-  device?: { home: string; dispatcher: { id: string; name: string }; onHome: () => void };
+  device?: { home: string; dispatchers: { id: string; name: string }[]; onHome: () => void };
 }) {
   const [branch, setBranch] = useState(data.branches.length === 1 ? data.branches[0].id : "");
   const [destination, setDestination] = useState("");
-  const [preparedBy, setPreparedBy] = useState(device?.dispatcher.id ?? "self");
+  const [preparedBy, setPreparedBy] = useState(device ? "" : "self");
+  const [releasingBy, setReleasingBy] = useState("");
   const [additional, setAdditional] = useState<HQDispatch["destinations"]>([]);
   const [setup, setSetup] = useState(!startInHistory);
   const [configured, setConfigured] = useState(false);
@@ -55,8 +58,11 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
   const selected = new Set(lines.map((line) => line.product.id));
   const branchName = data.branches.find((item) => item.id === branch)?.name;
   const destinationName = destinations.find((item) => item.id === destination)?.name;
-  const personName = (id: string) => data.people.find((person) => person.id === id)?.name;
-  const checkedBy = handoff.checkedBy === "prepared" ? preparedBy : handoff.checkedBy;
+  const personName = (id: string) => {
+    const name = data.people.find((person) => person.id === id)?.name;
+    return id === "self" && name?.includes("@") ? "You" : name;
+  };
+  const checkedBy = device ? releasingBy : handoff.checkedBy === "prepared" ? preparedBy : handoff.checkedBy;
 
 
   useEffect(() => { if (requestId) heading.current?.focus(); }, [requestId, released]);
@@ -135,7 +141,7 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
     setError("");
     try {
       const result = device
-        ? await confirmDeviceRelease(slug, device.dispatcher.id, pin, request)
+        ? await confirmDeviceRelease(slug, releasingBy, pin, request)
         : await releaseStock(slug, request);
       if ("error" in result) {
         setError(result.error);
@@ -157,8 +163,8 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
   }
 
   const home = device?.home ?? `${root}/hq-station`;
-  const summary = <><strong>{branchName} → {destinationName}</strong> · Prepared by {personName(preparedBy)}
-    {device && ` · Dispatcher: ${device.dispatcher.name}`}</>;
+  const route = branchName && destinationName ? `${branchName} → ${destinationName}` : undefined;
+  const summary = `Prepared by ${personName(preparedBy) ?? ""}`;
   const goHome = device ? () => { if (!locked.current && (!submitted || released)) device.onHome(); } : undefined;
   if (released) return <StationReceipt heading={heading} title="Stock released" reference={released} home={home} onHome={goHome}
     next={!device && <button type="button" className={stationSecondary} onClick={() => {
@@ -172,7 +178,7 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
     <p>Checked by {personName(checkedBy)} · {handoff.mode === "delivery" ? "Delivery" : "Pickup"} · {handoff.name.trim()}</p>
   </StationReceipt>;
 
-  if (requestId) return <StationFrame home={home} onHome={goHome} title="Send stock" summary={summary}
+  if (requestId) return <StationFrame home={home} onHome={goHome} title="Send stock" route={route} summary={summary}
     actions={<>
       {!submitted && <button type="button" className={stationSecondary} disabled={pending}
         onClick={() => { setRequestId(""); setError(""); setPin(""); }}>Edit dispatch</button>}
@@ -191,7 +197,15 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
         {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
         <form id="dispatch-final-check" noValidate onSubmit={release} className={styles.list}>
           <fieldset disabled={pending || submitted !== null} className="space-y-4">
-            <label className="block space-y-1 font-medium">
+            {device ? <label className="block space-y-1 font-medium">
+              <span>Checked and released by</span>
+              <select className={stationControl} value={releasingBy} onChange={(event) => {
+                setReleasingBy(event.target.value); setPin(""); setError("");
+              }}>
+                <option value="">Choose who checked and will release</option>
+                {device.dispatchers.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+              </select>
+            </label> : <label className="block space-y-1 font-medium">
               <span>Checked by</span>
               <select className={stationControl} value={handoff.checkedBy} onChange={(event) => {
                 setHandoff({ ...handoff, checkedBy: event.target.value }); setError("");
@@ -200,7 +214,7 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
                 <option value="prepared">Same as prepared by</option>
                 <PeopleOptions people={data.people} />
               </select>
-            </label>
+            </label>}
             <fieldset className="space-y-2">
               <legend className="font-medium">How will the stock get there?</legend>
               <div className="grid grid-cols-2 gap-2">
@@ -219,9 +233,9 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
               }} />
             </label>}
           </fieldset>
-          {device && <fieldset disabled={pending} className="mt-4 space-y-2">
+          {device && releasingBy && <fieldset disabled={pending} className="mt-4 space-y-2">
             <label className="block space-y-1 font-medium">
-            <span>Ire-release ni {device.dispatcher.name}</span>
+            <span>Personal PIN for {personName(releasingBy)}</span>
             <input className={stationControl} type="password" inputMode="numeric" autoComplete="off"
               aria-label="Personal PIN" placeholder="6-digit PIN" maxLength={6} value={pin} disabled={pending}
               onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))} />
@@ -252,7 +266,7 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
 
   return <>
     {!configured && !setup && <button type="button" className={stationPrimary} onClick={() => setSetup(true)}>Prepare a dispatch</button>}
-    {setup && <StationDialog title={adding ? "Add destination" : "Where are you sending the stock?"}
+    {setup && <StationDialog title={adding ? "Add destination" : "Prepare a dispatch"} dispatchSetup={!adding}
       onDismiss={!adding && (startInHistory || previousSetup) ? () => {
         if (previousSetup) {
           setBranch(previousSetup.branch); setDestination(previousSetup.destination); setPreparedBy(previousSetup.preparedBy);
@@ -272,45 +286,75 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
             onClick={() => { setAdding(false); setError(""); }}>Back to dispatch</button>
           <button className={stationPrimary} disabled={pending}>{pending ? "Saving…" : "Save destination"}</button>
         </div>
-      </form> : <form onSubmit={continueToItems} noValidate className="space-y-4">
-        {data.branches.length === 1 ? <p><strong>Source branch</strong> · {branchName}</p> : <label className="block space-y-1 font-medium">
-          <span>Source branch</span>
-          <select className={stationControl} value={branch} onChange={(event) => setBranch(event.target.value)}>
-            <option value="">Choose a branch</option>
-            {data.branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>}
-        {noStock && <div className="space-y-2 rounded-lg border border-border p-3">
-          <p>No stock to send from {branchName}. Choose another source branch or receive stock first.</p>
-          {receiveStock}
-        </div>}
-        {branch && hasStock && <div className="grid items-start gap-4 sm:grid-cols-2">
-          <label className="block space-y-1 font-medium">
-            <span>Prepared by</span>
-            <select className={stationControl} value={preparedBy} onChange={(event) => setPreparedBy(event.target.value)}>
-              <PeopleOptions people={data.people} />
-            </select>
-          </label>
-          <fieldset className="min-w-0 space-y-2">
-            <legend className="mb-1 font-medium">Padadalhan</legend>
-            {destinations.length ? <div className="grid grid-cols-2 gap-2">
+      </form> : <form onSubmit={continueToItems} noValidate className="space-y-5">
+        <div className="hq-soft-panel grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 rounded-xl border p-4">
+          <div className="min-w-0">
+            <p className="font-medium">From</p>
+            <p className="wrap-anywhere text-xl font-semibold">{branchName || "Choose a source branch"}</p>
+          </div>
+          <span className="text-xl" aria-hidden="true">→</span>
+          <div className="min-w-0">
+            <p className="font-medium">To</p>
+            <p className="wrap-anywhere text-xl font-semibold">{destinationName || "Choose a destination"}</p>
+          </div>
+        </div>
+        <div className="grid items-start gap-x-7 gap-y-5 sm:grid-cols-2">
+          <div className="min-w-0 space-y-4">
+            {!device &&
+              <fieldset className="space-y-2">
+                <legend className="text-lg font-semibold">Send from</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {data.branches.map((item) => {
+                    const stocked = data.balances.some((balance) => balance.branch_id === item.id && balance.quantity > 0 &&
+                      data.products.some((product) => product.id === balance.house_item_id));
+                    return <button key={item.id} type="button" aria-pressed={branch === item.id}
+                      className={dispatchChoice}
+                      onClick={() => { setBranch(item.id); setError(""); }}>
+                      {item.name}{!stocked && <span className="block text-sm font-normal">No stock available</span>}
+                    </button>;
+                  })}
+                </div>
+              </fieldset>}
+            {device ? <fieldset className="space-y-2">
+              <legend className="text-lg font-semibold">Who prepared the stock?</legend>
+              <div className="grid max-h-[35dvh] grid-cols-2 gap-2 overflow-y-auto">
+                {data.people.map((person) => <button key={person.id} type="button" aria-pressed={preparedBy === person.id}
+                  className={dispatchChoice}
+                  onClick={() => { setPreparedBy(person.id); setError(""); }}>
+                  {person.name}{preparedBy === person.id && <span className="absolute right-2 top-2" aria-hidden="true">✓</span>}
+                </button>)}
+              </div>
+            </fieldset> : branch && hasStock && <label className="block space-y-1 font-medium">
+              <span>Prepared by</span>
+              <select className={stationControl} value={preparedBy} onChange={(event) => setPreparedBy(event.target.value)}>
+                <PeopleOptions people={data.people} />
+              </select>
+            </label>}
+            {noStock && <div className="space-y-2 text-sm">{receiveStock}</div>}
+          </div>
+          <fieldset className="min-w-0 space-y-2" disabled={!branch || !hasStock}>
+            <legend className="text-lg font-semibold">Send to</legend>
+            <div className="grid max-h-[35dvh] grid-cols-2 gap-2 overflow-y-auto">
               {destinations.map((item) => <button key={item.id} type="button" aria-pressed={destination === item.id}
-                className={stationSecondary + " hq-choice min-h-14 min-w-0 break-words"}
-                onClick={() => { setDestination(item.id); setError(""); }}>{destination === item.id && <span aria-hidden="true">✓ </span>}{item.name}</button>)}
-            </div> : <p>No destinations yet.</p>}
-            {device ? !destinations.length && <p className="text-sm">Ask the owner to add a destination.</p> :
-              <button type="button" className="min-h-11 font-medium underline" onClick={() => { setAdding(true); setError(""); }}>Add destination</button>}
+                className={dispatchChoice}
+                onClick={() => { setDestination(item.id); setError(""); }}>
+                {item.name}{destination === item.id && <span className="absolute right-2 top-2" aria-hidden="true">✓</span>}
+              </button>)}
+              {!device && <button type="button" className={stationSecondary + " min-h-16 border-dashed"}
+                onClick={() => { setAdding(true); setError(""); }}>+ Add destination</button>}
+            </div>
+            {device && !destinations.length && <p className="text-sm">Ask the owner to add a destination.</p>}
           </fieldset>
-        </div>}
+        </div>
         {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
-        <div className="flex flex-wrap justify-end gap-2">
-          {!configured && (device ? <button type="button" className={stationSecondary} onClick={goHome}>Back to Home</button> :
-            <Link href={home} className={stationSecondary + " inline-flex items-center !text-inherit"}>Back to HQ Station</Link>)}
-      <button className={stationPrimary} disabled={!branch || !hasStock}>Choose items</button>
+        <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-border bg-card pt-3">
+          {!configured && (device ? <button type="button" className={stationSecondary + " min-h-12"} onClick={goHome}>Back to HQ Station</button> :
+            <Link href={home} className={stationSecondary + " inline-flex min-h-12 items-center !text-inherit"}>Back to HQ Station</Link>)}
+          <button className={stationPrimary + " min-h-12 px-6"} disabled={!branch || !hasStock || !destination || !personName(preparedBy)}>Choose items</button>
         </div>
       </form>}
     </StationDialog>}
-    {configured && <StationFrame home={home} onHome={goHome} title="Send stock" summary={summary}
+    {configured && <StationFrame className={styles.widePicker} home={home} onHome={goHome} title="Send stock" route={route} summary={summary}
       change={<button type="button" aria-label="Change dispatch details" className={stationSecondary} onClick={() => {
         setPreviousSetup({ branch, destination, preparedBy });
         setSetup(true); setError(""); setErrorProduct("");
@@ -323,8 +367,9 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
       </>}>
       <div className={styles.panels}>
         <section className={styles.panel + " " + styles.picker} aria-labelledby="send-picker">
-          <h2 id="send-picker" className="text-lg font-semibold">Pick products</h2>
-          {hasStock ? <ProductPicker products={data.products} lines={lines} stock={onHand} query={query} setQuery={setQuery} onSelect={setOptions} /> : <>
+          {hasStock ? <ProductPicker products={data.products} lines={lines} stock={onHand} query={query} setQuery={setQuery} onSelect={setOptions}
+            compact={{ workspace: slug, headingId: "send-picker" }} /> : <>
+            <h2 id="send-picker" className="text-lg font-semibold">Pick products</h2>
             <p>No stock to send from {branchName}.</p>
             {receiveStock}
           </>}

@@ -44,12 +44,18 @@ export function describeAvailable(product: PickerProduct, stock: StockAvailabili
   return quantities.join(" + ") + " available";
 }
 
-export function StationQuantity({ options, initial, stock, quantityPrompt, amountOnly = false, onAdd, onDismiss }: {
+function orderedUnits(product: PickerProduct) {
+  return [...productUnits(product)].sort((a, b) =>
+    (a.factor ?? 1) - (b.factor ?? 1) || a.label.localeCompare(b.label));
+}
+
+export function StationQuantity({ options, initial, stock, quantityPrompt, amountOnly = false, delivery = false, onAdd, onDismiss }: {
   options: PickerProduct[];
   initial: StockLine[];
   stock?: StockAvailability;
   quantityPrompt?: string;
   amountOnly?: boolean;
+  delivery?: boolean;
   onAdd: (line: StockLine) => void;
   onDismiss: () => void;
 }) {
@@ -59,10 +65,18 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
   });
   const [entries, setEntries] = useState(initial.find((line) => line.product.id === product?.id)?.entries ?? {});
   const [active, setActive] = useState(product ? productUnits(product)[0].code : "");
+  const [extraUnit, setExtraUnit] = useState(() => {
+    const units = product ? orderedUnits(product) : [];
+    return units.length > 3 && units.slice(2, -1).some((unit) => unit.code === active) ? active : "";
+  });
   const [problem, setProblem] = useState<{ code?: string; message: string } | null>(null);
   const fields = useRef(new Map<string, HTMLInputElement>());
   const id = useId();
-  const units = product ? productUnits(product) : [];
+  const units = product ? orderedUnits(product) : [];
+  const extraUnits = units.length > 3 ? units.slice(2, -1) : [];
+  const visibleUnits = extraUnits.length
+    ? units.filter((_, index) => index < 2 || index === units.length - 1)
+    : units;
   const activeUnit = units.find((unit) => unit.code === active);
   const conversion = units.filter((unit) => (unit.factor ?? 1) > 1)
     .map((unit) => `1 ${unit.label} = ${number.format(unit.factor ?? 1)} ${product?.unit}`).join(" · ");
@@ -71,6 +85,8 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
   const cardLabel = mode && pickerCardLabel(mode, first.section, first);
   const choiceTitle = options.length > 1 ? [first.section, mode === "item" ? "" : cardLabel || first.caption].filter(Boolean).join(" · ") : first.name;
   const choiceHeading = mode ? "Choose a variant" : "Choose a brand";
+  const hasChoices = options.length > 1 && !amountOnly;
+  const editing = initial.some((line) => line.product.id === product?.id);
 
   function choose(option: PickerProduct) {
     const firstUnit = productUnits(option)[0].code;
@@ -78,7 +94,10 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
       setProduct(option);
       setEntries(initial.find((line) => line.product.id === option.id)?.entries ?? {});
       setProblem(null);
+      setExtraUnit("");
     }
+    const ordered = orderedUnits(option);
+    if (ordered.length > 3 && ordered.slice(2, -1).some((unit) => unit.code === firstUnit)) setExtraUnit(firstUnit);
     setActive(firstUnit);
     requestAnimationFrame(() => fields.current.get(firstUnit)?.focus({ preventScroll: true }));
   }
@@ -104,7 +123,8 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
       if (!value || /^0+(?:\.0{1,3})?$/.test(value)) continue;
       if (!/^\d{1,7}(?:\.\d{1,3})?$/.test(value) || (unit.whole && !Number.isInteger(Number(value)))) {
         setProblem({ code: unit.code, message: unit.whole ? `Enter a whole number for ${unit.label}.` : "Enter an amount with up to 3 decimal places." });
-        fields.current.get(unit.code)?.focus();
+        if (extraUnits.some((extra) => extra.code === unit.code)) setExtraUnit(unit.code);
+        requestAnimationFrame(() => fields.current.get(unit.code)?.focus());
         return;
       }
       amounts[unit.code] = value;
@@ -126,10 +146,10 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
     onAdd({ product, entries: amounts });
   }
 
-  return <StationDialog title={choiceTitle} onDismiss={onDismiss} quantity>
+  return <StationDialog title={choiceTitle} subtitle={hasChoices ? undefined : stockVariant(first) || first.brand || first.unit}
+    onDismiss={onDismiss} quantity anchorKeypad={!amountOnly}>
     <div className="hq-quantity-layout">
-      <section aria-label="Item details" className="hq-quantity-context">
-        {options.length > 1 && !amountOnly ? <>
+      {hasChoices && <section aria-label={choiceHeading} className="hq-quantity-context" tabIndex={0}>
         <h3 className="sr-only sm:not-sr-only sm:mb-2 sm:font-semibold">{choiceHeading}</h3>
         <div className="hq-quantity-options">
           {options.map((option) => {
@@ -145,27 +165,49 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
               {stock && <span className="text-sm">{describeAvailable(option, stock)}</span>}
             </button>;
           })}
-        </div></> : <p className="text-sm font-medium">{first.caption || first.brand || first.unit}</p>}
-      </section>
+        </div>
+      </section>}
       <form noValidate onSubmit={add} className="hq-quantity-editor">
         <h3 className="truncate font-semibold">{quantityPrompt ?? (stock ? "How much are you sending?" : "How much did you receive?")}</h3>
         <div className="hq-quantity-fields">{product ? <div className={"grid gap-2 " + (units.length > 1 ? "grid-cols-3" : "")}>
-          {units.map((unit, index) => <label key={unit.code} className="min-w-0 space-y-1">
+          {visibleUnits.map((unit) => <label key={unit.code} className="min-w-0 space-y-1">
             <span className="block text-sm font-medium capitalize">{unit.label}</span>
             <input ref={(field) => { if (field) fields.current.set(unit.code, field); else fields.current.delete(unit.code); }}
-              data-dialog-initial-focus={index === 0 ? "" : undefined}
+              data-dialog-initial-focus={active === unit.code ? "" : undefined}
               className={stationControl + " text-right text-xl tabular-nums" + (active === unit.code ? " ring-2 ring-current" : "")}
               placeholder="0" inputMode="none" autoComplete="off" value={entries[unit.code] ?? ""}
               aria-invalid={problem?.code === unit.code} aria-describedby={problem ? id : undefined}
               onFocus={() => setActive(unit.code)} onClick={() => setActive(unit.code)}
               onChange={(event) => change(unit.code, event.target.value)} />
           </label>)}
+          {extraUnits.length > 0 && <div className="col-span-3 grid grid-cols-2 gap-2">
+            <label className="text-sm font-medium">More units
+              <select className={stationControl} value={extraUnit} onChange={(event) => {
+                const code = event.target.value;
+                setExtraUnit(code); setProblem(null);
+                setActive(code || visibleUnits[0].code);
+                requestAnimationFrame(() => fields.current.get(code || visibleUnits[0].code)?.focus({ preventScroll: true }));
+              }}>
+                <option value="">Choose unit</option>
+                {extraUnits.map((unit) => <option key={unit.code} value={unit.code}>{unit.label}{entries[unit.code] ? ` · ${entries[unit.code]}` : ""}</option>)}
+              </select>
+            </label>
+            {extraUnit && <label className="text-sm font-medium">
+              {extraUnits.find((unit) => unit.code === extraUnit)?.label}
+              <input ref={(field) => { if (field) fields.current.set(extraUnit, field); else fields.current.delete(extraUnit); }}
+                className={stationControl + " text-right text-xl tabular-nums" + (active === extraUnit ? " ring-2 ring-current" : "")}
+                data-dialog-initial-focus={active === extraUnit ? "" : undefined}
+                placeholder="0" inputMode="none" autoComplete="off" value={entries[extraUnit] ?? ""}
+                aria-invalid={problem?.code === extraUnit} aria-describedby={problem ? id : undefined}
+                onFocus={() => setActive(extraUnit)} onChange={(event) => change(extraUnit, event.target.value)} />
+            </label>}
+          </div>}
         </div> : <input aria-label="Quantity" className={stationControl} placeholder={choiceHeading} disabled />}</div>
-        <div className="hq-quantity-hints">
+        {(problem || (product && stock) || conversion) && <div className="hq-quantity-hints">
           {problem ? <p id={id} role="alert" className="text-sm text-red-700 dark:text-red-300">{problem.message}</p> :
             <>{product && stock && <p className="text-sm">{describeAvailable(product, stock)}</p>}
             {conversion && <p className="text-sm">{conversion}</p>}</>}
-        </div>
+        </div>}
         <div className="hq-quantity-keys" role="group" aria-label="Quantity keypad">
           {["1","2","3","4","5","6","7","8","9",".","0","Backspace"].map((key) => <button type="button" key={key}
             className={stationSecondary + " text-lg font-semibold disabled:opacity-40"}
@@ -174,9 +216,11 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
             {key === "Backspace" ? "⌫" : key}
           </button>)}
         </div>
-        <div className="flex gap-2">
+        <div className="hq-quantity-actions sticky bottom-0 z-10 flex gap-2 bg-card">
           <button type="button" className={stationSecondary} onClick={onDismiss}>Back</button>
-          <button className={stationPrimary + " flex-1"} disabled={!product}>OK</button>
+          <button className={stationPrimary + " flex-1"} disabled={!product}>
+            {delivery ? (editing ? "Update quantity" : "Add to delivery") : "OK"}
+          </button>
         </div>
       </form>
     </div>
@@ -187,11 +231,11 @@ function stockVariant(product: PickerProduct) {
   return product.caption?.trim() || (product.section !== product.category ? product.section : "");
 }
 
-export function StockProductLabel({ product }: { product: PickerProduct }) {
+export function StockProductLabel({ product, emphasizeVariant = false }: { product: PickerProduct; emphasizeVariant?: boolean }) {
   const variant = stockVariant(product);
   return <div className="min-w-0">
     <strong className="block break-words">{product.name}</strong>
-    {variant && <p className="break-words text-sm">{variant}</p>}
+    {variant && <p className={"break-words text-sm" + (emphasizeVariant ? " font-semibold" : "")}>{variant}</p>}
   </div>;
 }
 

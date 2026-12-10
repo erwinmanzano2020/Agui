@@ -1745,12 +1745,28 @@ export interface Database {
         }>;
       operations_hq_device_setup: FunctionDefinition<{ p_house: string }, {
         branches: { id: string; name: string }[];
-        people: { id: string; name: string; branch: string; enabled: boolean }[];
+        people: { id: string; name: string; branch: string; enabled: boolean; send?: boolean; receive?: boolean; process?: boolean }[];
         devices: { id: string; name: string; branch: string; paired: boolean; expires: string }[];
       }>;
       operations_create_hq_device: FunctionDefinition<{ p_house: string; p_branch: string; p_label: string }, string>;
       operations_revoke_hq_device: FunctionDefinition<{ p_house: string; p_device: string }, boolean>;
       operations_set_hq_dispatcher_pin: FunctionDefinition<{ p_house: string; p_employee: string; p_pin: string | null }, boolean>;
+      operations_set_hq_operator_tasks: FunctionDefinition<{
+        p_house: string; p_employee: string; p_pin: string | null; p_send: boolean; p_receive: boolean; p_process: boolean;
+      }, boolean>;
+      operations_get_paired_tasks: FunctionDefinition<{ p_slug: string; p_session: string }, {
+        receivers: { id: string; name: string }[]; processors: { id: string; name: string }[];
+        receiving: OperationsPickerPayload | null;
+        processing: import("./operations-processing.types").ProcessingData | null;
+      } | null>;
+      operations_hq_device_process: FunctionDefinition<{
+        p_slug: string; p_session: string; p_employee: string; p_pin: string;
+        p_work: import("./operations-processing.types").WorkRequest;
+      }, { status: "device" | "forbidden" | "locked" | "pin" } | { status: "saved"; revision: number }>;
+      operations_hq_device_receive: FunctionDefinition<{
+        p_slug: string; p_session: string; p_employee: string; p_pin: string; p_request: string;
+        p_lines: { product: string; entries: Record<string, string> }[]; p_details: OperationsReceivingDetails;
+      }, { status: "device" | "forbidden" | "locked" | "pin" } | { status: "received"; id: string; product_count: number }>;
       operations_pair_hq_device: FunctionDefinition<{ p_slug: string; p_code: string }, string | null>;
       operations_get_hq_device: FunctionDefinition<{ p_slug: string; p_session: string },
         (Database["public"]["Functions"]["operations_get_hq_dispatch"]["Returns"] & {
@@ -1766,6 +1782,7 @@ export interface Database {
         p_request: string; p_lines: { product: string; entries: Record<string, string> }[];
         p_handoff: { prepared_by: string; checked_by: string; handoff_mode: "delivery" | "pickup"; handoff_to: string };
       }, { status: "device" | "forbidden" | "locked" | "pin" } | { status: "released"; id: string }>;
+      operations_hq_device_release_checked: Database["public"]["Functions"]["operations_hq_device_release"];
       operations_add_hq_destination: FunctionDefinition<{ p_house: string; p_name: string }, string>;
       operations_release_hq_stock: FunctionDefinition<{
         p_house: string; p_branch: string; p_destination: string; p_request: string;

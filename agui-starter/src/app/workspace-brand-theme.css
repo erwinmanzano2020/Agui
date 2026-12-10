@@ -86,6 +86,18 @@
   --muted-hsl: 189 12% 76%;
 }
 
+.agui-hq[data-movement-station] {
+  --bg-hsl: 42 25% 95%;
+  --station-group-surface: #edf1eb;
+  --station-unavailable-surface: #f5f5f1;
+}
+
+:is(.dark, [data-theme="dark"]) .agui-hq[data-movement-station] {
+  --bg-hsl: 150 11% 10%;
+  --station-group-surface: #24302b;
+  --station-unavailable-surface: #262b29;
+}
+
 .agui-hq .workspace-theme a:where(:not(.hq-primary)) { color: var(--brand-action); }
 .workspace-theme :is(button, a, input, select, textarea, summary):focus-visible {
   outline: 2px solid var(--brand-action);

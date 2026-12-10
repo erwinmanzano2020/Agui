@@ -13,6 +13,9 @@ import { ReceivingDetailsFields } from "./receiving-details-fields";
 import { StationFrame } from "../station-frame";
 import styles from "../station-frame.module.css";
 import { StationReceipt, StationReviewHeading, StationReviewLines } from "../station-summary";
+import { confirmDeviceReceipt } from "@/app/hq-device/[slug]/actions";
+import type { StationOperator } from "@/app/hq-device/[slug]/operator-fields";
+import { ReceivingOperator } from "./receiving-operator";
 
 const panel = "min-w-0 space-y-4 rounded-xl border border-border bg-card p-5 shadow-sm";
 const limit = 50;
@@ -20,12 +23,13 @@ type Draft = { branch: string; lines: DeliveryLine[]; request: string; details: 
 type Problem = { product?: string; message: string };
 type Step = "entry" | "add-product" | "review" | "done";
 
-export default function ReceiveStockForm({ slug, branches, products, canManage, suppliers }: {
+export default function ReceiveStockForm({ slug, branches, products, canManage, suppliers, device }: {
   slug: string;
   branches: PickerData["branches"];
   products: PickerProduct[];
   canManage: boolean;
   suppliers: string[];
+  device?: { home: string; people: StationOperator[]; onHome: () => void };
 }) {
   const [branch, setBranch] = useState(branches.length === 1 ? branches[0].id : "");
   const [details, setDetails] = useState(emptyReceivingDetails);
@@ -43,6 +47,8 @@ export default function ReceiveStockForm({ slug, branches, products, canManage, 
   const [submitError, setSubmitError] = useState("");
   const [canEdit, setCanEdit] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [employee, setEmployee] = useState("");
+  const [pin, setPin] = useState("");
   const [addedProducts, setAddedProducts] = useState<PickerProduct[]>([]);
   const locked = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -53,8 +59,9 @@ export default function ReceiveStockForm({ slug, branches, products, canManage, 
   const selectedBranch = branches.find((item) => item.id === branch);
   const validated = prepareReceivingDetails(details);
   const description = "details" in validated ? describeReceivingDetails(validated.details) : "";
-  const home = `/company/${slug}/operations/hq-station`;
-  const summary = <><strong>{selectedBranch?.name}</strong>{description && ` · ${description}`}</>;
+  const home = device?.home ?? `/company/${slug}/operations/hq-station`;
+  const confirmationHint = device && (!employee ? "Choose who received this delivery."
+    : pin.length !== 6 ? "Enter the receiver’s personal PIN." : "");
 
 
   useEffect(() => {
@@ -115,13 +122,14 @@ export default function ReceiveStockForm({ slug, branches, products, canManage, 
   }
 
   async function save() {
-    if (locked.current || !draft) return;
+    if (locked.current || !draft || confirmationHint) return;
     locked.current = true;
     setSaving(true);
     setCanEdit(false);
     setSubmitError("");
     try {
-      const result = await receiveDelivery(slug, draft);
+      const result: Awaited<ReturnType<typeof receiveDelivery>> = device
+        ? await confirmDeviceReceipt(slug, employee, pin, draft) : await receiveDelivery(slug, draft);
       if ("error" in result) {
         const line = lines.find((item) => item.product.id === result.product);
         if (result.field) {
@@ -133,7 +141,7 @@ export default function ReceiveStockForm({ slug, branches, products, canManage, 
           setStep("entry");
         } else {
           setSubmitError(result.error);
-          setCanEdit(!result.retry);
+          setCanEdit(canEdit && !result.retry);
         }
       } else {
         setDeliveryId(result.delivery.id);
@@ -144,6 +152,7 @@ export default function ReceiveStockForm({ slug, branches, products, canManage, 
     } finally {
       locked.current = false;
       setSaving(false);
+      setPin("");
     }
   }
 
@@ -153,9 +162,9 @@ export default function ReceiveStockForm({ slug, branches, products, canManage, 
       setPreviousSetup(null); setSetup(false);
     } : undefined}>
       <form onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); continueToItems(); }} noValidate className="space-y-4">
-        {branches.length === 1 ? <p><strong>Branch</strong> · {selectedBranch?.name}</p> : (
+        {branches.length === 1 ? <p><strong>Receive at</strong> · {selectedBranch?.name}</p> : (
           <label className="block space-y-1 font-medium">
-            <span>Branch</span>
+            <span>Receive at</span>
             <select id="receive-branch" className={stationControl} value={branch} aria-invalid={!!setupError}
               onChange={(event) => { setBranch(event.target.value); setSetupError(""); }}>
               <option value="">Choose a branch</option>
@@ -168,14 +177,15 @@ export default function ReceiveStockForm({ slug, branches, products, canManage, 
           onChange={(value) => { setDetails(value); setDetailsProblem(null); }}
           onPaperless={(value) => { setDetails(value); setDetailsProblem(null); continueToItems(value); }} />
         <div className="flex flex-wrap justify-end gap-2">
-          {!configured && <Link href={`/company/${slug}/operations/hq-station`}
-            className={stationSecondary + " inline-flex items-center !text-inherit"}>Back to HQ Station</Link>}
+          {!configured && (device ? <button type="button" className={stationSecondary} onClick={device.onHome}>Back to HQ Station</button>
+            : <Link href={home} className={stationSecondary + " inline-flex items-center !text-inherit"}>Back to HQ Station</Link>)}
           {details.source && details.document && <button className={stationPrimary}>Choose items</button>}
         </div>
       </form>
     </StationDialog>}
 
-    {configured && <StationFrame home={home} title="Receive stock" summary={summary}
+    {configured && <StationFrame className={styles.widePicker} home={home} onHome={device?.onHome} title="Receive stock"
+      route={selectedBranch?.name} summary={description}
       change={<button type="button" aria-label="Change delivery details" className={stationSecondary} onClick={() => {
           setPreviousSetup({ branch, details }); setSetup(true);
         }}>Change</button>}
@@ -186,12 +196,10 @@ export default function ReceiveStockForm({ slug, branches, products, canManage, 
       </>}>
       <div className={styles.panels}>
         <section className={styles.panel + " " + styles.picker} aria-labelledby="receive-picker">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="receive-picker" className="text-lg font-semibold">Pick products</h2>
-            {canManage && lines.length < limit && <button type="button" className="min-h-11 rounded-lg px-2 text-sm font-medium underline underline-offset-4"
-              onClick={() => setStep("add-product")}>Add missing product</button>}
-          </div>
-          <ProductPicker products={availableProducts} lines={lines} query={query} setQuery={setQuery} onSelect={setOptions} />
+          <ProductPicker products={availableProducts} lines={lines} query={query} setQuery={setQuery} onSelect={setOptions}
+            compact={{ workspace: slug, headingId: "receive-picker", action: canManage && lines.length < limit &&
+              <button type="button" aria-label="Add missing product" title="Add missing product"
+                className="size-11 shrink-0 rounded-lg border border-border text-xl" onClick={() => setStep("add-product")}>+</button> }} />
         </section>
         <section className={styles.panel + " " + styles.selected} aria-labelledby="selected-stock">
           <SelectedStock lines={lines} error={problem?.message} errorProduct={problem?.product}
@@ -200,25 +208,34 @@ export default function ReceiveStockForm({ slug, branches, products, canManage, 
         </section>
       </div>
     </StationFrame>}
-    {configured && options && <StationQuantity options={options} initial={lines}
+    {configured && options && <StationQuantity options={options} initial={lines} delivery
       onAdd={addLine} onDismiss={() => setOptions(null)} />}
   </>;
 
-  if (step === "review") return <StationFrame home={home} title="Receive stock" summary={summary}
-    actions={<>
-      {canEdit && <button type="button" className={stationSecondary} onClick={() => setStep("entry")}>Edit delivery</button>}
-      <button type="button" className={stationPrimary} disabled={saving} onClick={save}>
-        {saving ? "Saving…" : submitError && !canEdit ? "Try saving again" : "Save delivery"}
-      </button>
-    </>}>
+  if (step === "review") return <StationFrame home={home} onHome={device ? () => { if (canEdit && !saving) device.onHome(); } : undefined}
+    title="Receive stock" route={selectedBranch?.name} summary={description}
+    className={styles.receiveReview}
+    actions={<div className={styles.receiveConfirmation}>
+      {device && <ReceivingOperator people={device.people} employee={employee} setEmployee={setEmployee}
+        pin={pin} setPin={setPin} pending={saving} lockEmployee={!canEdit} />}
+      <div className={styles.receiveButtons}>
+        {confirmationHint && <p role="status" className="text-sm">{confirmationHint}</p>}
+        <div className="flex flex-wrap justify-end gap-2">
+          {canEdit && <button type="button" className={stationSecondary} onClick={() => setStep("entry")}>Edit items</button>}
+          <button type="button" className={stationPrimary} disabled={saving || Boolean(confirmationHint)} onClick={save}>
+            {saving ? "Saving…" : submitError && !canEdit ? "Try saving again" : "Save delivery"}
+          </button>
+        </div>
+      </div>
+    </div>}>
     <div className={styles.review}>
       <section className={styles.panel + " " + styles.reviewContents} aria-label="Review incoming stock">
         <StationReviewHeading heading={heading} title={`Adding stock to ${selectedBranch?.name ?? "branch"}`}
           context={draft && describeReceivingDetails(draft.details)} />
         {submitError && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{submitError}</p>}
-        <div className={styles.list} tabIndex={0}>
+        <div className={styles.list} role="region" aria-label="Items in this delivery" tabIndex={0}>
           {draft?.details.notes && <p className="whitespace-pre-wrap break-words text-sm">{draft.details.notes}</p>}
-          <StationReviewLines lines={lines} />
+          <StationReviewLines lines={lines} emphasizeVariant />
         </div>
       </section>
     </div>
@@ -228,12 +245,12 @@ export default function ReceiveStockForm({ slug, branches, products, canManage, 
     <QuickAddProductForm slug={slug} onAdded={returnToDelivery} onCancel={() => returnToDelivery()} />
   </section>;
 
-  return <StationReceipt heading={heading} title="Stock received" reference={deliveryId} home={home}
+  return <StationReceipt heading={heading} title="Stock received" reference={deliveryId} home={home} onHome={device?.onHome}
     next={<button type="button" className={stationSecondary} onClick={() => {
       setLines([]); setDraft(null); setDeliveryId(""); setDetails(emptyReceivingDetails); setOptions(null); setQuery("");
-      setDetailsProblem(null); setBranch(branches.length === 1 ? branches[0].id : "");
+      setDetailsProblem(null); setBranch(branches.length === 1 ? branches[0].id : ""); setEmployee(""); setPin("");
       setConfigured(false); setSetup(true); setStep("entry");
-    }}>Bagong delivery</button>}>
+    }}>New delivery</button>}>
       <p className="font-semibold">{selectedBranch?.name}</p>
       {draft && <div className="space-y-1">
         <p>{describeReceivingDetails(draft.details)}</p>

@@ -54,17 +54,22 @@ export function DeviceSetup({ slug, data }: { slug: string; data: Setup }) {
       </SetupForm>)}
     </section>
     <section className={panel}>
-      <h2 className="text-xl font-semibold">Who can release stock</h2>
-      <p>Set a separate six-digit PIN with each staff member. The PIN works at their assigned branch.</p>
+      <h2 className="text-xl font-semibold">Staff permissions</h2>
+      <p>Choose the tasks each staff member can confirm at their assigned branch. Set a personal six-digit PIN the first time.</p>
       {data.people.length ? data.people.map((person) => <SetupForm key={person.id} slug={slug} className="border-t border-border pt-3">
         <input name="target" type="hidden" value={person.id} />
         <p className="font-semibold">{person.name} <span className="text-sm font-normal">· {branchNames.get(person.branch)} · {person.enabled ? "Allowed" : "No access"}</span></p>
-        <label className="block max-w-60">{person.enabled ? "New PIN" : "Personal PIN"}
+        <div className="flex flex-wrap gap-x-4">
+          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="send" defaultChecked={person.send ?? person.enabled} /> Send stock</label>
+          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="receive" defaultChecked={person.receive} /> Receive stock</label>
+          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="process" defaultChecked={person.process} /> Processing</label>
+        </div>
+        <label className="block max-w-60">{person.enabled ? "New PIN (optional)" : "Personal PIN"}
           <input className={stationControl} type="password" name="pin" inputMode="numeric" autoComplete="new-password" maxLength={6} />
         </label>
         <div className="flex flex-wrap gap-2">
-          <button name="intent" value="pin" className={stationPrimary}>{person.enabled ? "Reset PIN" : "Allow release and save PIN"}</button>
-          {person.enabled && <button name="intent" value="remove" className={stationSecondary}>Remove release permission</button>}
+          <button name="intent" value="tasks" className={stationPrimary}>Save permissions</button>
+          {person.enabled && <button name="intent" value="remove" className={stationSecondary}>Remove station access</button>}
         </div>
       </SetupForm>) : <p>Assign active staff to a branch to set up their PINs.</p>}
     </section>

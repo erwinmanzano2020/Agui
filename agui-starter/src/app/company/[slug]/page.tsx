@@ -6,9 +6,12 @@ import { CashIcon, FinanceIcon, GearIcon, HrIcon, OverviewIcon, OpsIcon } from "
 import TileGrid from "@/components/me/TileGrid";
 import { loadUiConfig } from "@/lib/ui-config";
 import { loadWorkspaceSectionsForSlug } from "@/lib/tiles/server";
+import { loadBusinessBySlug } from "@/lib/workspaces/server";
+import { BusinessMark } from "@/components/ui/business-mark";
 import entryTheme from "@/styles/entry-theme.module.css";
 
 const APP_ORDER = ["overview", "people", "cashiering", "finance", "settings"] as const;
+const launcherGrid = "md:!grid-cols-2 lg:!grid-cols-3 [&>*]:min-h-28 max-sm:[&>a]:gap-2 max-sm:[&>a]:p-3";
 
 type SectionKey = (typeof APP_ORDER)[number];
 
@@ -56,9 +59,10 @@ export const dynamic = "force-dynamic";
 
 export default async function CompanyLauncher({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [sections, uiConfig] = await Promise.all([
+  const [sections, uiConfig, business] = await Promise.all([
     loadWorkspaceSectionsForSlug(slug),
     loadUiConfig(),
+    loadBusinessBySlug(slug),
   ]);
 
   if (!sections) {
@@ -67,12 +71,12 @@ export default async function CompanyLauncher({ params }: { params: Promise<{ sl
 
   const hrEnabled = uiConfig.flags?.hr_enabled ?? true;
   const sectionMap = new Map(sections.sections.map((section) => [section.key, section]));
-  const workspaceLabel = sections.meta?.label ?? slug;
+  const workspaceLabel = business?.brand_name || sections.meta?.label || slug;
   const operations = sectionMap.get("operations");
 
   const tiles = APP_ORDER.flatMap((key) => {
     const section = sectionMap.get(key);
-    if (!section) {
+    if (!section || key === "settings") {
       return [];
     }
     if (key === "people" && !hrEnabled) {
@@ -100,39 +104,39 @@ export default async function CompanyLauncher({ params }: { params: Promise<{ sl
 
   return (
     <div className={entryTheme.page}>
-      <header className="space-y-3">
+      <header className="space-y-2 border-b border-border pb-4">
         <Link href="/me" className="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--entry-focus)]">
           <span aria-hidden="true">←</span> Workspaces
         </Link>
-        <div className="space-y-1">
-          <h1 className={entryTheme.title}>{workspaceLabel}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <BusinessMark name={workspaceLabel} url={business?.logo_url} />
+            <h1 className="break-words text-2xl font-semibold tracking-tight sm:text-3xl">{workspaceLabel}</h1>
+          </div>
+          {sectionMap.has("settings") && <Link className="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-3 font-medium"
+            href={sectionMap.get("settings")!.defaultRoute}>Workspace settings</Link>}
         </div>
       </header>
 
-      {operations && (
-        <section className={entryTheme.feature} aria-labelledby="operations-heading">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 [&_svg]:fill-current">
-              <OpsIcon />
-              <h2 id="operations-heading" className="text-xl font-semibold">Operations</h2>
-            </div>
-            <p className="text-sm text-white/85">Receive, process, and send stock.</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Link className={entryTheme.inventory} href={operations.defaultRoute}>View inventory</Link>
-            <Link className={entryTheme.launch} href={`/company/${slug}/operations/hq-station`}>
-              Open HQ Station <span aria-hidden="true">→</span>
-            </Link>
-          </div>
-        </section>
-      )}
-      {tiles.length === 0 && !operations ? (
+      {operations || tiles.length > 0 ? (
+        <div className="grid gap-3">
+          {operations && (
+            <section className="space-y-3" aria-labelledby="operations-heading">
+              <h2 id="operations-heading" className="text-base font-semibold">Operations</h2>
+              <TileGrid className={launcherGrid}>
+                <AppTile href={`/company/${slug}/operations/hq-station`} title="HQ Station" desc="Receive, process, and send stock" icon={<OpsIcon />} />
+                <AppTile href={operations.defaultRoute} title="Inventory" desc="View available stock" icon={<OverviewIcon />} />
+                <AppTile href={`${operations.defaultRoute}#movement-history`} title="Movement history" desc="Receipts, dispatches, batches" icon={<OverviewIcon />} />
+              </TileGrid>
+            </section>
+          )}
+          {tiles.length > 0 && <TileGrid className={launcherGrid}>{tiles}</TileGrid>}
+        </div>
+      ) : (
         <div className="rounded-2xl border border-dashed border-border p-6 text-sm text-muted-foreground">
           You don’t have access to any apps for this workspace yet.
         </div>
-      ) : tiles.length > 0 ? (
-        <TileGrid className="md:!grid-cols-2 lg:!grid-cols-3">{tiles}</TileGrid>
-      ) : null}
+      )}
     </div>
   );
 }
