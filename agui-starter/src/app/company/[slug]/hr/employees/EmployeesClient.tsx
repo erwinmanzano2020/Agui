@@ -24,6 +24,7 @@ type Filters = {
 
 type Props = {
   basePath: string;
+  showEnrollment?: boolean;
   employees: EmployeeListItem[];
   branches: BranchListItem[];
   branchLoadError?: string;
@@ -46,6 +47,7 @@ function splitIdentityIdentifiers(identity: EmployeeListItem["identity"] | null 
 
 export function EmployeesClient({
   basePath,
+  showEnrollment,
   employees,
   branches,
   branchLoadError,
@@ -101,9 +103,12 @@ export function EmployeesClient({
           <h1 className="text-2xl font-semibold text-foreground">Employees</h1>
           <p className="text-sm text-muted-foreground">People within this house. Filter by status or branch.</p>
         </div>
-        <Button asChild disabled={pending}>
-          <Link href={`${basePath}/new`}>Add Employee</Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {showEnrollment && <Button asChild variant="outline"><Link href={`${basePath}/enrollments`}>Staff Enrollment</Link></Button>}
+          <Button asChild disabled={pending}>
+            <Link href={`${basePath}/new`}>Add Employee</Link>
+          </Button>
+        </div>
       </header>
 
       <Card className="space-y-4 p-4">

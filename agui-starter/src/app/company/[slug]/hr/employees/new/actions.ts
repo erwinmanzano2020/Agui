@@ -12,6 +12,7 @@ import {
 } from "@/lib/hr/employees-server";
 import {
   findOrCreateEntityForEmployee,
+  lookupEntitiesForEmployee,
   normalizeEmployeeEmail,
   normalizeEmployeePhoneDetails,
 } from "@/lib/hr/employee-identity";
@@ -45,6 +46,7 @@ const CreateEmployeeSchema = z.object({
   photo_url: z.string().trim().optional(),
   photo_path: z.string().trim().optional(),
   employee_id: z.string().trim().uuid().optional(),
+  staff_enrollment_id: z.string().trim().uuid().optional(),
   email: EmailSchema,
   phone: PhoneSchema,
   entity_id: z.string().trim().uuid().optional(),
@@ -83,6 +85,7 @@ export async function createEmployeeAction(
     photo_url: typeof formData.get("photo_url") === "string" ? String(formData.get("photo_url")).trim() || undefined : undefined,
     photo_path: typeof formData.get("photo_path") === "string" ? String(formData.get("photo_path")).trim() || undefined : undefined,
     employee_id: typeof formData.get("employee_id") === "string" ? String(formData.get("employee_id")).trim() || undefined : undefined,
+    staff_enrollment_id: typeof formData.get("staff_enrollment_id") === "string" ? String(formData.get("staff_enrollment_id")).trim() || undefined : undefined,
     email: email || undefined,
     phone: phone || undefined,
     entity_id: entityIdInput || undefined,
@@ -156,7 +159,7 @@ export async function createEmployeeAction(
   let entityId: string | null = parsed.data.entity_id ?? null;
   const hasIdentifierForIdentity =
     Boolean(normalizedEmail) || Boolean(normalizedPhone?.e164) || Boolean(normalizedPhone?.legacyLocal);
-  if (!entityId && !hasIdentifierForIdentity) {
+  if ((!entityId || parsed.data.staff_enrollment_id) && !hasIdentifierForIdentity) {
     return {
       status: "error",
       message: "Look up an identity with a phone or email before creating an employee.",
@@ -166,15 +169,39 @@ export async function createEmployeeAction(
       },
     } satisfies CreateEmployeeState;
   }
+  const identityContact = {
+    houseId: parsed.data.houseId,
+    email: normalizedEmail,
+    phone: normalizedPhone?.e164 ?? null,
+  };
+  const enrollmentId = parsed.data.staff_enrollment_id;
+  const reviewError: CreateEmployeeState = { status: "error", message: "Check the contact details and run the identity lookup again." };
+  if (enrollmentId) {
+    if (!access.allowedByRole) return { status: "error", message: "You don’t have permission to review staff enrollments." };
+    const { data, error } = await supabase.rpc("hr_pending_staff_enrollments", {
+      p_house: parsed.data.houseId, p_submission: enrollmentId,
+    });
+    if (error || !data?.length) return { status: "error", message: "This enrollment is no longer available. Return to Pending Enrollments." };
+    try {
+      const matches = await lookupEntitiesForEmployee(supabase, identityContact);
+      const match = matches.length === 1 ? matches[0] : null;
+      const matchedTypes = new Set(match?.matchedIdentifiers.map((item) => item.type));
+      if (entityId
+        ? !match || match.entityId !== entityId || (Boolean(normalizedEmail) && !matchedTypes.has("EMAIL")) ||
+          (Boolean(normalizedPhone) && !matchedTypes.has("PHONE"))
+        : matches.length > 0) return reviewError;
+    } catch {
+      return reviewError;
+    }
+  }
   if (!entityId) {
     try {
       const entityResult = await findOrCreateEntityForEmployee(supabase, {
-        houseId: parsed.data.houseId,
+        ...identityContact,
         fullName: parsed.data.full_name,
-        email: normalizedEmail,
-        phone: normalizedPhone?.e164 ?? null,
       });
       entityId = entityResult.entityId;
+      if (enrollmentId && (!entityId || (await lookupEntitiesForEmployee(supabase, identityContact)).length)) return reviewError;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to link employee identity right now.";
       if (message.toLowerCase().includes("not allowed")) {
@@ -190,6 +217,7 @@ export async function createEmployeeAction(
 
   const payload: EmployeeCreateInput = {
     id: parsed.data.employee_id ?? undefined,
+    staff_enrollment_id: enrollmentId,
     full_name: parsed.data.full_name,
     status: parsed.data.status ?? "active",
     branch_id: normalizedBranchId,
@@ -205,6 +233,7 @@ export async function createEmployeeAction(
 
     const listPath = `/company/${parsed.data.houseSlug}/hr/employees`;
     revalidatePath(listPath);
+    if (enrollmentId) revalidatePath(`${listPath}/enrollments`);
 
     return { status: "success", createdEmployeeId: created.id, message: "Employee created." } satisfies CreateEmployeeState;
   } catch (error) {

@@ -199,9 +199,18 @@ export type BrandMembershipInsert = {
 
 export type BrandMembershipUpdate = Partial<BrandMembershipInsert>;
 
+export type StaffEnrollment = {
+  id: string;
+  full_name: string;
+  email: string | null;
+  phone: string | null;
+  submitted_at: string;
+};
+
 export type EmployeeRow = {
   id: string;
   house_id: string;
+  staff_enrollment_id?: string | null;
   code: string;
   entity_id: string | null;
   full_name: string;
@@ -218,6 +227,7 @@ export type EmployeeRow = {
 export type EmployeeInsert = {
   id?: string;
   house_id: string;
+  staff_enrollment_id?: string | null;
   code?: string;
   entity_id?: string | null;
   full_name?: string;
@@ -1733,6 +1743,22 @@ export interface Database {
       v_brand_owners: ViewDefinition<BrandOwnerViewRow>;
     };
     Functions: Record<string, GenericFunctionDefinition> & {
+      hr_rotate_staff_enrollment_link: FunctionDefinition<{ p_house: string; p_hash: string }, string>;
+      hr_revoke_staff_enrollment_link: FunctionDefinition<{ p_house: string }, undefined>;
+      hr_staff_enrollment_link_status: FunctionDefinition<{ p_house: string }, string | null>;
+      hr_staff_enrollment_business: FunctionDefinition<{ p_token: string }, string | null>;
+      hr_submit_staff_enrollment: FunctionDefinition<{
+        p_token: string; p_full_name: string; p_email: string | null; p_phone: string | null;
+      }, undefined>;
+      hr_pending_staff_enrollments: FunctionDefinition<{ p_house: string; p_submission?: string }, StaffEnrollment[]>;
+      issue_access_invite: FunctionDefinition<{ p_kind: string; p_email: string; p_hash: string; p_house?: string }, undefined>;
+      accept_access_invite: FunctionDefinition<{ p_token: string }, { nextPath: string }>;
+      request_business_access: FunctionDefinition<{ p_business: string; p_email: string }, undefined>;
+      list_business_access_requests: FunctionDefinition<Record<string, never>, {
+        id: string; business_name: string; email: string; requested_at: string; sending: boolean;
+      }[]>;
+      start_business_access_invite: FunctionDefinition<{ p_request: string; p_hash: string }, string>;
+      finish_business_access_invite: FunctionDefinition<{ p_request: string; p_hash: string; p_sent: boolean }, undefined>;
       operations_get_hq_dispatch: FunctionDefinition<{ p_house: string },
         OperationsPickerPayload & {
           balances: { branch_id: string; house_item_id: string; unit: string; quantity: number }[];

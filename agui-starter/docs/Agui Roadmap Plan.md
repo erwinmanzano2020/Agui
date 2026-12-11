@@ -7,7 +7,9 @@
 - HR execution-aligned plan: [`docs/hr/hr-master-plan-expanded.md`](../../docs/hr/hr-master-plan-expanded.md)
 
 ## Current System Phase (Canonical)
-- On 2026-12-01 the owner paused HR, kept POS paused, and activated Operations as the sole active delivery phase.
+- On 2026-12-11 the owner paused Operations, activated HR for the bounded Staff Enrollment slice, and approved its live release. HR owners and managers can share a House-specific link, review signed-out submissions, and use them in the existing Add Employee flow. Identity lookup and reuse remain scoped to the current House.
+- The owner also approved the release of the previously implemented shared business onboarding flow. A future owner may request access while signed out or receive a direct invitation. A verified email and acceptance are required to obtain the existing Create business permission. Business capacity remains a separate plan control.
+- On 2026-12-01 the owner paused HR, kept POS paused, and activated Operations as the sole active delivery phase at that checkpoint.
 - On 2026-12-04 the owner approved the verified private HQ Station pilot for production. Scope covers workspace entry, Inventory, Receive Stock, Processing, Send Stock, and online paired devices for record-only releases.
 - The next Operations release covers business branding presets with a live preview and product CSV upload with a review before save. Branch Management and plan controls are a separate release dependency. The VVS opening balance and movement-history import remains outside this release.
 - On 2026-12-07 the owner approved the VVS HQ cutover after December 6 closing and before December 7 movements. Verified closing stock becomes the opening balance. The 182 confirmed Staff Station transactions keep their original business dates and references and do not contribute to available stock.

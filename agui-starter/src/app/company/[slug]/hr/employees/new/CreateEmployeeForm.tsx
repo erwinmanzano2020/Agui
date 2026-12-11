@@ -20,6 +20,8 @@ type Props = {
   houseSlug: string;
   branches: BranchListItem[];
   branchLoadError?: string;
+  enrollment?: { id: string; full_name: string; email: string | null; phone: string | null };
+  showEnrollment?: boolean;
 };
 
 type LookupIdentifier = { type: string; value_masked: string; is_primary?: boolean };
@@ -40,11 +42,11 @@ function SubmitButton({ disabled }: { disabled: boolean }) {
   );
 }
 
-export function CreateEmployeeForm({ houseId, houseSlug, branches, branchLoadError }: Props) {
+export function CreateEmployeeForm({ houseId, houseSlug, branches, branchLoadError, enrollment, showEnrollment }: Props) {
   const [state, formAction] = useFormState<CreateEmployeeState, FormData>(createEmployeeAction, createEmployeeInitialState);
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
+  const [fullName, setFullName] = useState(enrollment?.full_name ?? "");
+  const [email, setEmail] = useState(enrollment?.email ?? "");
+  const [phone, setPhone] = useState(enrollment?.phone ?? "");
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [identityDecision, setIdentityDecision] = useState<"existing" | "new" | null>(null);
   const [lookupPerformed, setLookupPerformed] = useState(false);
@@ -189,6 +191,15 @@ export function CreateEmployeeForm({ houseId, houseSlug, branches, branchLoadErr
     <Card className="space-y-4 p-4">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold text-foreground">Add employee</h1>
+        {enrollment ? (
+          <p className="text-sm text-muted-foreground">
+            Reviewing an enrollment for <strong>{enrollment.full_name}</strong>. Check the contact details before saving.
+          </p>
+        ) : showEnrollment ? (
+          <Link href={`/company/${houseSlug}/hr/employees/enrollments`} className="text-sm font-medium underline underline-offset-4">
+            Choose from Pending Enrollments
+          </Link>
+        ) : null}
         <p className="text-sm text-muted-foreground">
           Create a new employee within this house. Branches are scoped to this workspace and email/phone are used to link identity.
         </p>
@@ -216,6 +227,7 @@ export function CreateEmployeeForm({ houseId, houseSlug, branches, branchLoadErr
         <input type="hidden" name="houseSlug" value={houseSlug} />
         <input type="hidden" name="entity_id" value={selectedEntityId ?? ""} />
         <input type="hidden" name="employee_id" value={employeeDraftId} />
+        {enrollment && <input type="hidden" name="staff_enrollment_id" value={enrollment.id} />}
 
         <div className="space-y-3 rounded-md border border-border/60 bg-muted/20 p-3">
           <div className="flex items-center justify-between gap-3">

@@ -90,6 +90,7 @@ export class EmployeeDuplicateIdentityError extends EmployeeCreateError {
 
 export type EmployeeCreateInput = {
   id?: string;
+  staff_enrollment_id?: string;
   full_name: string;
   status?: EmployeeRow["status"];
   branch_id: string;
@@ -599,6 +600,7 @@ export async function createEmployeeForHouse(
 
   const insert: EmployeeInsert = {
     id: payload.id ?? undefined,
+    staff_enrollment_id: payload.staff_enrollment_id,
     house_id: houseId,
     full_name: payload.full_name,
     status: payload.status ?? "active",
