@@ -8,6 +8,8 @@ declare
   owner_id uuid;
   staff_id uuid:=gen_random_uuid();
   product_id uuid;
+  weighted_product uuid;
+  weighted_count uuid:=gen_random_uuid();
   first_count uuid:=gen_random_uuid();
   stale_count uuid:=gen_random_uuid();
   zero_count uuid:=gen_random_uuid();
@@ -74,6 +76,17 @@ begin
   perform public.operations_submit_physical_count(h,b,zero_count,lines);
   perform public.operations_review_physical_count(h,zero_count,true,'Empty shelf verified');
   if operations_internal.stock_on_hand(h,b,product_id)<>0 then raise exception 'Zero count was not applied'; end if;
+  weighted_product:=public.operations_add_product(h,gen_random_uuid(),'Physical Count By Weight','kg',null);
+  insert into operations_internal.receiving_units(house_id,house_item_id,code,label,base_unit,factor,whole,sort_order)
+    values(h,weighted_product,'bag','Bag','kg',1,true,1);
+  lines:=jsonb_build_array(jsonb_build_object('product',weighted_product,'unit','kg','expected',0,'counted',2.5));
+  perform public.operations_submit_physical_count(h,b,weighted_count,lines);
+  perform public.operations_review_physical_count(h,weighted_count,true,'Weighed remaining stock');
+  if operations_internal.stock_on_hand(h,b,weighted_product)<>2.5 then raise exception 'Whole bags prevented a fractional kg count'; end if;
+  insert into operations_internal.receiving_units(house_id,house_item_id,code,label,base_unit,factor,whole,sort_order)
+    values(h,weighted_product,'kg','KG','kg',1,true,0);
+  if not exists(select 1 from operations_internal.physical_count_products(h,b) where id=weighted_product and whole)
+  then raise exception 'Whole stock unit was not enforced'; end if;
   if has_function_privilege('anon','public.operations_submit_physical_count(uuid,uuid,uuid,jsonb)','execute')
      or has_table_privilege('authenticated','operations_internal.physical_counts','insert')
   then raise exception 'Count writes are directly exposed'; end if;
@@ -85,5 +98,5 @@ begin
   end;
 end;
 $$;
-select 'PASS: branch scope, pending and rejected counts, approval, retry, audit, stale movements, and zero';
+select 'PASS: branch scope, pending and rejected counts, approval, retry, audit, stale movements, zero, and fractional stock units';
 rollback;

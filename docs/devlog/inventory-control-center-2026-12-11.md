@@ -4,7 +4,7 @@ The owner reactivated Operations for the Inventory Control Center slice. The sig
 
 ## Physical Count
 
-Open Physical Count from the signed-in Inventory Control Center or Inventory page. Staff can count stock at their assigned branches. Business owners and inventory managers can review counts for the business. The count form uses the stock unit of each product. A blank quantity skips the product and zero counts an empty shelf.
+Open Physical Count from the signed-in Inventory Control Center or Inventory page. Staff can count stock at their assigned branches. Business owners and inventory managers can review counts for the business. The count form uses the stock unit of each product. Only the stock unit determines whether fractional counts are allowed. A blank quantity skips the product and zero counts an empty shelf.
 
 Submitting a count records the branch, counted quantities, expected stock, and who counted it. Owners and managers review the difference and enter a reason before approving or rejecting it. Approval adds each difference to the inventory ledger and records the manager and reason in Movement history. Rejection leaves stock unchanged. A changed balance or stock unit requires a recount. The database checks those values under the same product locks used by receiving, sending, and processing. Retrying the same decision does not apply another adjustment.
 
