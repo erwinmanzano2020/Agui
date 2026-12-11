@@ -62,7 +62,7 @@ export async function confirmDeviceRelease(slug: string, dispatcher: string, pin
     return { error: "Check the dispatcher, destination, and six-digit PIN.", retry: false };
   }
   const db = await createServerSupabaseClient();
-  const { data, error } = await db.rpc("operations_hq_device_release", {
+  const { data, error } = await db.rpc("operations_hq_device_release_receipt", {
     p_slug: slug, p_session: session, p_dispatcher: dispatcher, p_pin: pin,
     p_destination: request.destination, p_request: request.id, p_lines: request.lines, p_handoff: request.handoff,
   });
@@ -73,7 +73,7 @@ export async function confirmDeviceRelease(slug: string, dispatcher: string, pin
   if (error || !data) return { error: "Could not confirm the release. Try again with the same dispatch.", retry: true };
   if (data.status === "released") {
     refreshStation(slug);
-    return { id: data.id };
+    return data;
   }
   return { error: deviceMessages[data.status], retry: false };
 }

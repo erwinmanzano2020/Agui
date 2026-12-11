@@ -2,6 +2,8 @@
 // NOTE: Hand-maintained subset. Replace with CLI-generated types when available.
 export type PhysicalCountLine = { name: string; unit: string; expected: number; counted: number };
 
+export type PhysicalCountUnit = { code: string; label: string; factor: number; whole: boolean };
+
 export type PhysicalCountProduct = {
   id: string; name: string; sku: string | null; unit: string; expected: number; whole: boolean; mixed: boolean;
 };
@@ -11,6 +13,10 @@ export type PhysicalCountWorkspace = {
   branches: { id: string; name: string }[];
   products: PhysicalCountProduct[];
   pending: { id: string; submittedAt: string; countedBy: string; lines: PhysicalCountLine[] }[];
+};
+
+export type PhysicalCountUnitWorkspace = Omit<PhysicalCountWorkspace, "products"> & {
+  products: (PhysicalCountProduct & { units: PhysicalCountUnit[] })[];
 };
 
 export type PhysicalCountHistory = {
@@ -1780,6 +1786,8 @@ export interface Database {
       start_business_access_invite: FunctionDefinition<{ p_request: string; p_hash: string }, string>;
       finish_business_access_invite: FunctionDefinition<{ p_request: string; p_hash: string; p_sent: boolean }, undefined>;
       operations_physical_count_workspace: FunctionDefinition<{ p_house: string; p_branch?: string }, PhysicalCountWorkspace>;
+      operations_physical_count_unit_workspace: FunctionDefinition<{ p_house: string; p_branch?: string }, PhysicalCountUnitWorkspace>;
+      operations_submit_physical_count_units: FunctionDefinition<{ p_house: string; p_branch: string; p_count: string; p_lines: Json }, string>;
       operations_submit_physical_count: FunctionDefinition<{
         p_house: string; p_branch: string; p_count: string; p_lines: Json;
       }, string>;
@@ -1847,6 +1855,15 @@ export interface Database {
         p_lines: { product: string; entries: Record<string, string> }[];
         p_handoff: { prepared_by: string; checked_by: string; handoff_mode: "delivery" | "pickup"; handoff_to: string };
       }, string>;
+      operations_release_hq_stock_receipt: FunctionDefinition<
+        Database["public"]["Functions"]["operations_release_hq_stock_with_handoff"]["Args"],
+        { id: string; released_at: string; destination: string }
+      >;
+      operations_hq_device_release_receipt: FunctionDefinition<
+        Database["public"]["Functions"]["operations_hq_device_release"]["Args"],
+        { status: "device" | "forbidden" | "locked" | "pin" } |
+          { status: "released"; id: string; released_at: string; destination: string }
+      >;
       operations_delivery_suppliers: FunctionDefinition<{ p_house: string }, string[]>;
       operations_receive_documented_delivery: FunctionDefinition<{
         p_house: string; p_branch: string; p_request: string;

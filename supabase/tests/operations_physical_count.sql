@@ -9,6 +9,9 @@ declare
   staff_id uuid:=gen_random_uuid();
   product_id uuid;
   weighted_product uuid;
+  egg_product uuid;
+  egg_count uuid:=gen_random_uuid();
+  egg_zero_count uuid:=gen_random_uuid();
   weighted_count uuid:=gen_random_uuid();
   first_count uuid:=gen_random_uuid();
   stale_count uuid:=gen_random_uuid();
@@ -87,16 +90,41 @@ begin
     values(h,weighted_product,'kg','KG','kg',1,true,0);
   if not exists(select 1 from operations_internal.physical_count_products(h,b) where id=weighted_product and whole)
   then raise exception 'Whole stock unit was not enforced'; end if;
+  egg_product:=public.operations_add_product(h,gen_random_uuid(),'Physical Count Eggs','Pcs',null);
+  insert into operations_internal.receiving_units(house_id,house_item_id,code,label,base_unit,factor,whole,sort_order)
+    values(h,egg_product,'tray','Tray','Pcs',30,true,1),(h,egg_product,'case','Case','Pcs',360,true,2),
+      (h,egg_product,'stock-whole','Pcs','Pcs',1,true,100);
+  state:=public.operations_physical_count_unit_workspace(h,b);
+  if not exists(select 1 from jsonb_array_elements(state->'products') p where p->>'id'=egg_product::text
+    and p->'units'#>>'{0,code}'='case' and p->'units'#>>'{1,code}'='tray' and p->'units'#>>'{2,code}'='base')
+  then raise exception 'Egg units were not sorted largest to smallest'; end if;
+  lines:=jsonb_build_array(jsonb_build_object('product',egg_product,'unit','Pcs','expected',0,'entries',
+    '{"case":{"amount":"1","factor":360,"whole":true},"tray":{"amount":"5","factor":30,"whole":true},"base":{"amount":"2","factor":1,"whole":true}}'::jsonb));
+  begin
+    perform public.operations_submit_physical_count_units(h,b,egg_count,jsonb_set(lines,'{0,entries,case,factor}','300'));
+    raise exception 'Stale counting unit conversion was accepted';
+  exception when sqlstate 'OPC01' then null;
+  end;
+  perform public.operations_submit_physical_count_units(h,b,egg_count,lines);
+  perform public.operations_submit_physical_count_units(h,b,egg_count,lines);
+  perform public.operations_review_physical_count(h,egg_count,true,'Case, trays, and loose pieces');
+  if operations_internal.stock_on_hand(h,b,egg_product)<>512 then raise exception 'Mixed egg count did not produce 512 pieces'; end if;
+  perform public.operations_submit_physical_count_units(h,b,egg_zero_count,jsonb_build_array(jsonb_build_object(
+    'product',egg_product,'unit','Pcs','expected',512,'entries','{"case":{"amount":"0","factor":360,"whole":true}}'::jsonb)));
+  perform public.operations_review_physical_count(h,egg_zero_count,true,'No eggs on hand');
+  if operations_internal.stock_on_hand(h,b,egg_product)<>0 then raise exception 'Explicit zero in a counting unit was skipped'; end if;
+  if has_function_privilege('anon','public.operations_submit_physical_count_units(uuid,uuid,uuid,jsonb)','EXECUTE')
+    then raise exception 'Anonymous count-unit submission exposed'; end if;
   if has_function_privilege('anon','public.operations_submit_physical_count(uuid,uuid,uuid,jsonb)','execute')
      or has_table_privilege('authenticated','operations_internal.physical_counts','insert')
   then raise exception 'Count writes are directly exposed'; end if;
   perform set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);
   begin
-    perform public.operations_physical_count_workspace(h,b);
+    perform public.operations_physical_count_unit_workspace(h,b);
     raise exception 'Outsider opened a count';
   exception when insufficient_privilege then null;
   end;
 end;
 $$;
-select 'PASS: branch scope, pending and rejected counts, approval, retry, audit, stale movements, zero, and fractional stock units';
+select 'PASS: branch scope, pending and rejected counts, approval, retry, audit, stale movements, zero, fractional stock units, and mixed egg counting units';
 rollback;

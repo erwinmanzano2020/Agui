@@ -15,6 +15,7 @@ declare
   station uuid;
   request uuid:=gen_random_uuid();
   bad_request uuid:=gen_random_uuid();
+  signed_request uuid:=gen_random_uuid();
   lines jsonb;
   handoff jsonb;
   result jsonb;
@@ -43,6 +44,8 @@ begin
   where d.house_id=house and d.pairing_hash=sha256(convert_to(code,'UTF8'));
 
   if not has_function_privilege('anon','public.operations_hq_device_release(text,text,uuid,text,uuid,uuid,jsonb,jsonb)','EXECUTE')
+     or not has_function_privilege('anon','public.operations_hq_device_release_receipt(text,text,uuid,text,uuid,uuid,jsonb,jsonb)','EXECUTE')
+     or has_function_privilege('anon','public.operations_release_hq_stock_receipt(uuid,uuid,uuid,uuid,jsonb,jsonb)','EXECUTE')
      or has_function_privilege('anon','public.operations_hq_device_setup(uuid)','EXECUTE')
      or has_function_privilege('anon','operations_internal.post_hq_release(uuid,uuid,uuid,uuid,jsonb,jsonb,uuid,uuid,uuid,text)','EXECUTE')
      or has_function_privilege('authenticated','operations_internal.hq_catalog(uuid)','EXECUTE')
@@ -79,9 +82,9 @@ begin
 
   -- A well-formed wrong PIN, a valid PIN for an unapproved employee, and cross-House access all leave stock untouched.
   perform set_config('request.jwt.claim.sub','',true);
-  if public.operations_hq_device_release('agui-local-hr',token,employee,'000001',destination,bad_request,lines,handoff)->>'status' <> 'pin'
-    or public.operations_hq_device_release('agui-local-hr',token,unapproved,'390681',destination,bad_request,lines,handoff)->>'status' <> 'forbidden'
-    or public.operations_hq_device_release('another-house',token,employee,'390681',destination,bad_request,lines,handoff)->>'status' <> 'device'
+  if public.operations_hq_device_release_receipt('agui-local-hr',token,employee,'000001',destination,bad_request,lines,handoff)->>'status' <> 'pin'
+    or public.operations_hq_device_release_receipt('agui-local-hr',token,unapproved,'390681',destination,bad_request,lines,handoff)->>'status' <> 'forbidden'
+    or public.operations_hq_device_release_receipt('another-house',token,employee,'390681',destination,bad_request,lines,handoff)->>'status' <> 'device'
     or operations_internal.stock_on_hand(house,branch,product)<>10
     or exists(select 1 from operations_internal.hq_releases r where r.house_id=house and r.id=bad_request) then
     raise exception 'Rejected release changed inventory or its history';
@@ -109,9 +112,13 @@ begin
   if result->>'id' is distinct from request::text or operations_internal.stock_on_hand(house,branch,product)<>8 then
     raise exception 'Approved dispatch did not post once: %', result;
   end if;
-  result:=public.operations_hq_device_release('agui-local-hr',token,employee,'390681',destination,request,lines,handoff);
+  result:=public.operations_hq_device_release_receipt('agui-local-hr',token,employee,'390681',destination,request,lines,handoff);
   if result->>'id' is distinct from request::text or operations_internal.stock_on_hand(house,branch,product)<>8 then
     raise exception 'Retry duplicated the release';
+  end if;
+  if not exists(select 1 from operations_internal.hq_releases r where r.house_id=house and r.id=request
+    and r.released_at=(result->>'released_at')::timestamptz and r.destination_name=result->>'destination') then
+    raise exception 'Receipt did not use the original release time and destination';
   end if;
   if not exists(select 1 from operations_internal.hq_releases r where r.house_id=house and r.id=request
     and r.receiving_mode='record_only' and r.station_device_id=station
@@ -127,6 +134,22 @@ begin
   if public.operations_get_hq_device('agui-local-hr',token) is not null
     or public.operations_hq_device_release('agui-local-hr',token,employee,'390681',destination,bad_request,lines,handoff)->>'status'<>'device'
     or operations_internal.stock_on_hand(house,branch,product)<>8 then raise exception 'Revoked device retained access'; end if;
+
+  perform set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);
+  begin
+    perform public.operations_release_hq_stock_receipt(house,branch,destination,signed_request,lines,handoff);
+    raise exception 'Outside actor could release or obtain a receipt';
+  exception when insufficient_privilege then null;
+  end;
+  perform set_config('request.jwt.claim.sub',owner::text,true);
+  result:=public.operations_release_hq_stock_receipt(house,branch,destination,signed_request,lines,handoff);
+  if result is distinct from public.operations_release_hq_stock_receipt(house,branch,destination,signed_request,lines,handoff)
+    or operations_internal.stock_on_hand(house,branch,product)<>6
+    or not exists(select 1 from operations_internal.hq_releases r where r.house_id=house and r.id=signed_request
+      and r.released_at=(result->>'released_at')::timestamptz and r.destination_name=result->>'destination') then
+    raise exception 'Signed-in receipt changed across retry or used different release metadata';
+  end if;
+
 end;
 $$;
 rollback;

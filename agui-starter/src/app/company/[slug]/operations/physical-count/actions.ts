@@ -21,7 +21,7 @@ export async function submitPhysicalCount(slug: string, branch: string, id: stri
 
   const [client, house] = await Promise.all([createServerSupabaseClient(), loadBusinessBySlug(slug)]);
   if (!house) return { message: "Business unavailable." };
-  const { error } = await client.rpc("operations_submit_physical_count", {
+  const { error } = await client.rpc("operations_submit_physical_count_units", {
     p_house: house.id, p_branch: branch, p_count: id, p_lines: lines,
   });
   if (error) return { message: countError(error.code, "Couldn’t submit the count. Check the quantities and try again.") };

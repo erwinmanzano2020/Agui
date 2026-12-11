@@ -11,7 +11,9 @@ export type StockLine = { product: PickerProduct; entries: Record<string, string
 export type StockAvailability = ReadonlyMap<string, { quantity: number; unit: string }>;
 
 export function productUnits(product: PickerProduct): Unit[] {
-  return product.units.length ? product.units : [{ code: "base", label: product.unit, whole: false, factor: 1 }];
+  return product.units.length ? [...product.units].sort((a, b) =>
+    (b.factor ?? 1) - (a.factor ?? 1) || Number(a.label === product.unit) - Number(b.label === product.unit) || a.label.localeCompare(b.label))
+    : [{ code: "base", label: product.unit, whole: false, factor: 1 }];
 }
 
 export function showQuantities({ product, entries }: StockLine) {
@@ -30,8 +32,7 @@ export function describeAvailable(product: PickerProduct, stock: StockAvailabili
   const item = stock.get(product.id);
   if (!item || item.quantity <= 0) return "Out of stock";
   let remainder = Math.round(item.quantity * 1000);
-  const sizes = productUnits(product).filter((unit) => unit.factor && unit.factor > 1)
-    .sort((a, b) => (b.factor ?? 1) - (a.factor ?? 1));
+  const sizes = productUnits(product).filter((unit) => unit.factor && unit.factor > 1);
   const quantities: string[] = [];
   for (const unit of sizes) {
     const factor = Math.round((unit.factor ?? 1) * 1000);
@@ -42,11 +43,6 @@ export function describeAvailable(product: PickerProduct, stock: StockAvailabili
   }
   if (remainder) quantities.push(`${number.format(remainder / 1000)} ${item.unit}`);
   return quantities.join(" + ") + " available";
-}
-
-function orderedUnits(product: PickerProduct) {
-  return [...productUnits(product)].sort((a, b) =>
-    (a.factor ?? 1) - (b.factor ?? 1) || a.label.localeCompare(b.label));
 }
 
 export function StationQuantity({ options, initial, stock, quantityPrompt, amountOnly = false, delivery = false, onAdd, onDismiss }: {
@@ -65,14 +61,11 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
   });
   const [entries, setEntries] = useState(initial.find((line) => line.product.id === product?.id)?.entries ?? {});
   const [active, setActive] = useState(product ? productUnits(product)[0].code : "");
-  const [extraUnit, setExtraUnit] = useState(() => {
-    const units = product ? orderedUnits(product) : [];
-    return units.length > 3 && units.slice(2, -1).some((unit) => unit.code === active) ? active : "";
-  });
+  const [extraUnit, setExtraUnit] = useState("");
   const [problem, setProblem] = useState<{ code?: string; message: string } | null>(null);
   const fields = useRef(new Map<string, HTMLInputElement>());
   const id = useId();
-  const units = product ? orderedUnits(product) : [];
+  const units = product ? productUnits(product) : [];
   const extraUnits = units.length > 3 ? units.slice(2, -1) : [];
   const visibleUnits = extraUnits.length
     ? units.filter((_, index) => index < 2 || index === units.length - 1)
@@ -96,8 +89,6 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
       setProblem(null);
       setExtraUnit("");
     }
-    const ordered = orderedUnits(option);
-    if (ordered.length > 3 && ordered.slice(2, -1).some((unit) => unit.code === firstUnit)) setExtraUnit(firstUnit);
     setActive(firstUnit);
     requestAnimationFrame(() => fields.current.get(firstUnit)?.focus({ preventScroll: true }));
   }
@@ -231,8 +222,15 @@ function stockVariant(product: PickerProduct) {
   return product.caption?.trim() || (product.section !== product.category ? product.section : "");
 }
 
-export function StockProductLabel({ product, emphasizeVariant = false }: { product: PickerProduct; emphasizeVariant?: boolean }) {
-  const variant = stockVariant(product);
+export function StockProductLabel({ product, emphasizeVariant = false, compactReceipt = false }: {
+  product: PickerProduct; emphasizeVariant?: boolean; compactReceipt?: boolean;
+}) {
+  const description = stockVariant(product);
+  const normalize = (value: string) => value.toLowerCase().replace(/\s/g, "");
+  const variant = compactReceipt ? description.split(" · ").filter((part) => {
+    const detail = part.replace(/\s+(?:pack|box|sack)$/i, "");
+    return !normalize(product.name).includes(normalize(detail));
+  }).join(" · ") : description;
   return <div className="min-w-0">
     <strong className="block break-words">{product.name}</strong>
     {variant && <p className={"break-words text-sm" + (emphasizeVariant ? " font-semibold" : "")}>{variant}</p>}

@@ -1,25 +1,31 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import type { PhysicalCountProduct, PhysicalCountWorkspace } from "@/lib/db.types";
+import { useActionState, useRef, useState } from "react";
+import type { PhysicalCountUnitWorkspace, PhysicalCountWorkspace } from "@/lib/db.types";
 import { stationControl, stationPrimary, stationSecondary } from "../station-controls";
 import { reviewPhysicalCount, submitPhysicalCount } from "./actions";
 
 const number = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 3 });
 
 export function PhysicalCountForm({ slug, branch, request, products }: {
-  slug: string; branch: string; request: string; products: PhysicalCountProduct[];
+  slug: string; branch: string; request: string; products: PhysicalCountUnitWorkspace["products"];
 }) {
   const [query, setQuery] = useState("");
-  const [counts, setCounts] = useState<Record<string, string>>({});
+  const [counts, setCounts] = useState<Record<string, Record<string, string>>>({});
+  const firstFields = useRef(new Map<string, HTMLInputElement>());
   const [result, submit, pending] = useActionState(submitPhysicalCount.bind(null, slug, branch, request), {});
-  const chosen = products.filter((product) => counts[product.id]?.trim());
-  const lines = chosen.map((product) => ({
-    product: product.id, unit: product.unit, expected: product.expected, counted: counts[product.id],
-  }));
-  const invalid = chosen.some((product) => {
-    const value = counts[product.id];
-    return !/^\d{1,9}(\.\d{1,3})?$/.test(value) || (product.whole && !Number.isInteger(Number(value)));
+  const lines = products.flatMap((product) => {
+    const entries = Object.fromEntries(product.units.flatMap((unit) => {
+      const amount = counts[product.id]?.[unit.code]?.trim();
+      return amount ? [[unit.code, { amount, factor: unit.factor, whole: unit.whole }] as const] : [];
+    }));
+    return Object.keys(entries).length ? [{ product: product.id, unit: product.unit, expected: product.expected, entries }] : [];
+  });
+  const invalid = lines.some(({ entries }) => {
+    const values = Object.values(entries);
+    const scaledTotal = values.reduce((sum, entry) => sum + Math.round(Number(entry.amount) * 1000) * Math.round(entry.factor * 1000), 0);
+    return scaledTotal >= 1_000_000_000_000_000 || scaledTotal % 1000 !== 0 ||
+      values.some(({ amount, whole }) => !/^\d{1,9}(\.\d{1,3})?$/.test(amount) || (whole && !Number.isInteger(Number(amount))));
   });
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matches = products.filter((product) => words.every((word) => `${product.name} ${product.sku ?? ""}`.toLowerCase().includes(word)));
@@ -34,27 +40,43 @@ export function PhysicalCountForm({ slug, branch, request, products }: {
       <button type="button" className={stationSecondary} onClick={() => window.location.reload()}>Start another count</button>
     </div> : <form action={submit} className="space-y-4">
       <label className="block text-sm font-semibold">Find a product
-        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} className={stationControl} placeholder="Product name or SKU" />
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} className={stationControl} placeholder="Product name or SKU" onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          const first = matches.find((product) => !product.mixed);
+          if (first) firstFields.current.get(first.id)?.focus();
+        }} />
       </label>
       <input type="hidden" name="lines" value={JSON.stringify(lines)} />
       {matches.length ? <ul className="max-h-[52vh] divide-y divide-border overflow-y-auto pr-2">
         {matches.map((product) => <li key={product.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="min-w-0 flex-1 break-words">
-            <p className="font-semibold">{product.name}</p>
+            {product.mixed ? <p className="font-semibold">{product.name}</p> :
+              <button type="button" className="text-left font-semibold hover:underline" onClick={() => firstFields.current.get(product.id)?.focus()}>{product.name}</button>}
             <p className="text-sm text-muted-foreground">{product.mixed ? "Stock units need review" : `On hand ${number.format(product.expected)} ${product.unit}`}</p>
           </div>
-          {!product.mixed && <label className="w-32 text-sm font-medium">
-            Counted ({product.unit})
-            <input aria-label={`Counted ${product.name} in ${product.unit}`} className={stationControl} inputMode={product.whole ? "numeric" : "decimal"}
-              maxLength={13} value={counts[product.id] ?? ""} onChange={(event) => setCounts({ ...counts, [product.id]: event.target.value })} />
-          </label>}
+          {!product.mixed && <div className="flex flex-wrap gap-2" role="group" aria-label={`Count ${product.name}`}>
+            {product.units.map((unit, index) => <label key={unit.code} className="w-24 text-sm font-medium">
+              {unit.label}
+              <input aria-label={`Counted ${product.name} in ${unit.label}`} className={stationControl}
+                ref={index === 0 ? (input) => {
+                  if (input) firstFields.current.set(product.id, input);
+                  else firstFields.current.delete(product.id);
+                } : undefined}
+                inputMode={unit.whole ? "numeric" : "decimal"} maxLength={13} value={counts[product.id]?.[unit.code] ?? ""}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setCounts((current) => ({ ...current, [product.id]: { ...current[product.id], [unit.code]: value } }));
+                }} />
+            </label>)}
+          </div>}
         </li>)}
       </ul> : <p role="status">No products found.</p>}
       {result.message && <p role="alert" className="text-sm font-medium">{result.message}</p>}
       {invalid && <p role="status" className="text-sm">Check the quantities. Use whole numbers where required and up to three decimal places.</p>}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-        <p className="text-sm">{chosen.length} products counted</p>
-        <button className={stationPrimary} disabled={pending || invalid || chosen.length < 1 || chosen.length > 500}>
+        <p className="text-sm">{lines.length} products counted</p>
+        <button className={stationPrimary} disabled={pending || invalid || lines.length < 1 || lines.length > 500}>
           {pending ? "Submitting…" : "Submit for review"}
         </button>
       </div>
