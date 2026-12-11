@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { StationNameKeyboard } from "../../station-input";
 import { ProductPicker } from "../../product-picker";
 import { StationFrame } from "../../station-frame";
 import styles from "../../station-frame.module.css";
@@ -9,12 +10,12 @@ import { StationDialog, stationControl, stationPrimary, stationSecondary } from 
 import { SelectedStock, StationQuantity, type StockLine } from "../../station-quantity";
 import { StationReceipt, StationReviewHeading, StationReviewLines } from "../../station-summary";
 import type { HQDispatch, PickerProduct } from "../../types";
-import { addDestination, releaseStock, type HQHandoff, type ReleaseRequest } from "./actions";
+import { addDestination, releaseStock, type HQHandoff, type ReleaseReceipt, type ReleaseRequest } from "./actions";
 import { confirmDeviceRelease } from "@/app/hq-device/[slug]/actions";
 
 const panel = "min-w-0 space-y-4 rounded-xl border border-border bg-card p-5 shadow-sm";
 const dispatchChoice = stationSecondary + " hq-choice relative min-h-16 min-w-0 wrap-anywhere px-7 text-lg font-semibold";
-const blankHandoff = { checkedBy: "", mode: "" as "" | HQHandoff["handoff_mode"], name: "" };
+const blankHandoff = { checkedBy: "", mode: "" as "" | HQHandoff["handoff_mode"], name: "", staffId: "" };
 
 function PeopleOptions({ people }: { people: HQDispatch["people"] }) {
   return people.map((person) => <option key={person.id} value={person.id}>
@@ -42,7 +43,9 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
   const [requestId, setRequestId] = useState("");
   const [handoff, setHandoff] = useState(blankHandoff);
   const [submitted, setSubmitted] = useState<ReleaseRequest | null>(null);
-  const [released, setReleased] = useState("");
+  const [released, setReleased] = useState<ReleaseReceipt | null>(null);
+  const [nameKeyboard, setNameKeyboard] = useState(false);
+  const [pinDialog, setPinDialog] = useState(false);
   const [error, setError] = useState("");
   const [errorProduct, setErrorProduct] = useState("");
   const [pending, setPending] = useState(false);
@@ -119,12 +122,16 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
     setErrorProduct("");
   }
 
-  async function release(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function release(confirmPin = false) {
     if (locked.current) return;
     const handoffName = handoff.name.trim();
     if (!submitted && (!personName(checkedBy) || !handoff.mode || !handoffName)) {
       setError(!personName(checkedBy) ? "Choose who checked the stock." : !handoff.mode ? "Choose delivery or pickup." : "Enter the name of the person handling delivery or pickup.");
+      return;
+    }
+    if (device && !confirmPin) {
+      setError("");
+      setPinDialog(true);
       return;
     }
     if (device && !/^[0-9]{6}$/.test(pin)) {
@@ -147,10 +154,11 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
         setError(result.error);
         setErrorProduct(result.product ?? "");
         setSubmitted(result.retry || (device && submitted) ? request : null);
-        if (result.product && !result.retry && !(device && submitted)) setRequestId("");
+        if (result.product && !result.retry && !(device && submitted)) { setPinDialog(false); setRequestId(""); }
       } else {
         setSubmitted(request);
-        setReleased(result.id);
+        setPinDialog(false);
+        setReleased(result);
       }
     } catch {
       setSubmitted(request);
@@ -166,23 +174,21 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
   const route = branchName && destinationName ? `${branchName} → ${destinationName}` : undefined;
   const summary = `Prepared by ${personName(preparedBy) ?? ""}`;
   const goHome = device ? () => { if (!locked.current && (!submitted || released)) device.onHome(); } : undefined;
-  if (released) return <StationReceipt heading={heading} title="Stock released" reference={released} home={home} onHome={goHome}
-    next={!device && <button type="button" className={stationSecondary} onClick={() => {
-      setRequestId(""); setReleased(""); setSubmitted(null); setDestination(""); setPreparedBy("self");
-      setBranch(data.branches.length === 1 ? data.branches[0].id : "");
-      setLines([]); setHandoff(blankHandoff); setConfigured(false); setSetup(true);
-      setOptions(null); setQuery("");
-    }}>Bagong padala</button>}>
-    <p>{summary}</p>
-    <StationReviewLines lines={lines} />
-    <p>Checked by {personName(checkedBy)} · {handoff.mode === "delivery" ? "Delivery" : "Pickup"} · {handoff.name.trim()}</p>
+  if (released) return <StationReceipt heading={heading} title="Stock released" reference={released.id} home={home} onHome={goHome}
+    releaseDetails={{ route: branchName ? `${branchName} → ${released.destination}` : released.destination, releasedAt: released.released_at }}>
+    <StationReviewLines lines={lines} compactReceipt />
+    <div>
+      <p>{summary}</p>
+      <p>Checked by {personName(checkedBy)}</p>
+      <p>{handoff.mode === "delivery" ? "Delivered by" : "Picked up by"} {handoff.name.trim()}</p>
+    </div>
   </StationReceipt>;
 
-  if (requestId) return <StationFrame home={home} onHome={goHome} title="Send stock" route={route} summary={summary}
+  if (requestId) return <><StationFrame home={home} onHome={goHome} title="Send stock" route={route} summary={summary}
     actions={<>
       {!submitted && <button type="button" className={stationSecondary} disabled={pending}
         onClick={() => { setRequestId(""); setError(""); setPin(""); }}>Edit dispatch</button>}
-      <button type="submit" form="dispatch-final-check" className={stationPrimary} disabled={pending}>
+      <button type="button" className={stationPrimary} disabled={pending} onClick={() => void release()}>
         {pending ? "Releasing…" : submitted ? "Try release again" : "Release stock"}
       </button>
     </>}>
@@ -194,8 +200,8 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
       </section>
       <section className={styles.panel} aria-labelledby="dispatch-confirm">
         <h2 id="dispatch-confirm" className="text-lg font-semibold">Delivery or pickup</h2>
-        {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
-        <form id="dispatch-final-check" noValidate onSubmit={release} className={styles.list}>
+        {error && !pinDialog && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
+        <div className={styles.list}>
           <fieldset disabled={pending || submitted !== null} className="space-y-4">
             {device ? <label className="block space-y-1 font-medium">
               <span>Checked and released by</span>
@@ -221,37 +227,63 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
                 {([{ value: "delivery", label: "Delivery" }, { value: "pickup", label: "Pickup" }] as const).map((mode) =>
                   <label key={mode.value} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border px-3">
                     <input type="radio" name="dispatch-handoff" checked={handoff.mode === mode.value}
-                      onChange={() => { setHandoff({ ...handoff, mode: mode.value, name: "" }); setError(""); }} />
+                      onChange={() => { setHandoff({ ...handoff, mode: mode.value, name: "", staffId: "" }); setError(""); }} />
                     {mode.label}
                   </label>)}
               </div>
             </fieldset>
-            {handoff.mode && <label className="block space-y-1 font-medium">
-              <span>{handoff.mode === "delivery" ? "Who is delivering?" : "Who is picking up?"}</span>
-              <input className={stationControl} value={handoff.name} maxLength={120} onChange={(event) => {
-                setHandoff({ ...handoff, name: event.target.value }); setError("");
-              }} />
-            </label>}
+            {handoff.mode && <fieldset className="space-y-2">
+              <legend className="font-medium">{handoff.mode === "delivery" ? "Who is delivering?" : "Who is picking up?"}</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {handoff.mode === "delivery" && data.people.filter((person) => person.id !== "self").map((person) =>
+                  <button key={person.id} type="button" aria-pressed={handoff.staffId === person.id}
+                    className={dispatchChoice} onClick={() => {
+                      setHandoff({ ...handoff, staffId: person.id, name: person.name }); setError("");
+                    }}>{person.name}</button>)}
+                <button type="button" className={dispatchChoice} aria-pressed={!handoff.staffId && !!handoff.name}
+                  onClick={() => setNameKeyboard(true)}>
+                  {!handoff.staffId && handoff.name ? `${handoff.name} · Edit` : handoff.mode === "delivery" ? "Other person" : "Enter pickup name"}
+                </button>
+              </div>
+            </fieldset>}
           </fieldset>
-          {device && releasingBy && <fieldset disabled={pending} className="mt-4 space-y-2">
-            <label className="block space-y-1 font-medium">
-            <span>Personal PIN for {personName(releasingBy)}</span>
-            <input className={stationControl} type="password" inputMode="numeric" autoComplete="off"
-              aria-label="Personal PIN" placeholder="6-digit PIN" maxLength={6} value={pin} disabled={pending}
-              onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))} />
-            </label>
-            <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="PIN keypad">
-              {["1","2","3","4","5","6","7","8","9","0"].map((digit) => <button key={digit} type="button"
-                className={stationSecondary} disabled={pin.length === 6}
-                onClick={() => setPin((value) => (value + digit).slice(0, 6))}>{digit}</button>)}
-              <button type="button" className={`${stationSecondary} col-span-2`} disabled={!pin}
-                onClick={() => setPin((value) => value.slice(0, -1))}>Delete last digit</button>
-            </div>
-          </fieldset>}
-        </form>
+        </div>
       </section>
     </div>
-  </StationFrame>;
+  </StationFrame>
+  {nameKeyboard && <StationNameKeyboard label={handoff.mode === "delivery" ? "Who is delivering?" : "Who is picking up?"}
+    initial={handoff.staffId ? "" : handoff.name} onDismiss={() => setNameKeyboard(false)}
+    onSave={(value) => { setHandoff({ ...handoff, staffId: "", name: value }); setNameKeyboard(false); setError(""); }} />}
+  {pinDialog && <StationDialog title="Confirm release" subtitle={`${personName(checkedBy)} · ${route}`}
+    onDismiss={pending ? undefined : () => { setPinDialog(false); setPin(""); setError(""); }}>
+    <form className="mx-auto max-w-sm space-y-3" onSubmit={(event) => { event.preventDefault(); void release(true); }}
+      onKeyDown={(event) => {
+        if (pending || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (/^[0-9]$/.test(event.key) || event.key === "Backspace") {
+          event.preventDefault();
+          setPin((value) => event.key === "Backspace" ? value.slice(0, -1) : (value + event.key).slice(0, 6));
+        }
+      }}>
+      <div tabIndex={0} data-dialog-initial-focus className="space-y-1 rounded-lg border border-border p-3 text-center"
+        aria-label={`Personal PIN, ${pin.length} of 6 digits entered`}>
+        <p>Enter your six-digit PIN</p>
+        <output className="font-mono text-2xl tracking-widest" aria-hidden="true">{Array.from({length: 6}, (_, i) => i < pin.length ? "●" : "○").join("")}</output>
+      </div>
+      {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
+      <div className="hq-quantity-keys" role="group" aria-label="PIN keypad">
+        {["1","2","3","4","5","6","7","8","9","Clear","0","Backspace"].map((key) => <button key={key} type="button"
+          className={stationSecondary + " min-h-12 text-lg font-semibold"}
+          aria-label={key === "Backspace" ? "Delete last digit" : undefined}
+          disabled={pending || (/^[0-9]$/.test(key) ? pin.length === 6 : !pin)}
+          onClick={() => setPin((value) => key === "Clear" ? "" : key === "Backspace" ? value.slice(0, -1) : (value + key).slice(0, 6))}>
+          {key === "Backspace" ? "⌫" : key}</button>)}
+      </div>
+      <button className={stationPrimary + " w-full"} disabled={pending || pin.length !== 6}>
+        {pending ? "Releasing…" : "Confirm release"}
+      </button>
+    </form>
+  </StationDialog>}
+  </>;
 
   const receiveStock = device ? <button type="button" className={stationSecondary} onClick={goHome}>Back to Home</button> :
     <Link href={`${root}/staff-station`} className={stationPrimary + " inline-flex items-center !text-[color:hsl(var(--bg-hsl))]"}>Receive stock</Link>;

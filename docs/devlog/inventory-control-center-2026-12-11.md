@@ -13,3 +13,15 @@ The paired device continues to use its existing permissions for Receive Stock, S
 ## Receipt printing
 
 The completed Receive Stock, Send Stock, and Processing screens provide Print receipt. The print view uses a narrow black-and-white layout for 58 mm receipt rolls. On the physical device, select GL Printer58 in the browser print dialog, use the driver's 58 mm roll paper setting if available, and turn off browser headers and footers. The printer selection and print confirmation are managed by Windows and the browser. Paper width and output still need a test print on the physical device.
+
+## Send Stock handoff and receipt follow-up
+
+Delivery uses staff choices and an Other person keyboard. Pickup opens the same keyboard for a name. On a paired device, Release stock opens a masked six-digit keypad after review. The existing release permission and PIN checks apply. On a wrong PIN, stock and the draft stay intact and the keypad clears.
+
+The Send Stock confirmation displays the destination and original release time in Philippine time. Print receipt returns to Home after the browser print interaction, and Skip printing goes directly to Home. The 58 mm template removes repeated variant details and adds 15 mm of space after the last line. The new receipt RPCs return metadata from the existing saved release and preserve the existing RPC signatures. Kiosk printing uses the printer selected on the device. Test the actual GL Printer58 paper feed and tear-off before relying on silent printing.
+
+Local checks covered unauthorized release, bad PIN with no deduction, a repeat request returning the original receipt metadata, and the paired 1920×1080 workflow through the touch keyboard, masked PIN, Print receipt, and Skip printing. The browser test captured the generated print view without sending it to a physical printer. The older HQ dispatch suite also reproduced a stock-history assertion failure with its unmodified main-branch test against this local database.
+
+## Counting units
+
+The quantity picker sorts by the number of stock units per counting unit, largest to smallest. The first field receives focus for a preselected product and when staff choose a variant. Physical Count displays the same ordering. Tap the product name or press Enter in search to move to its largest counting unit. Blank quantities skip the product and an explicit zero counts an empty shelf. The count service validates the current conversion before storing the total in the existing stock unit. For eggs, 1 Case plus 5 Trays plus 2 Pcs equals 512 Pcs. The local VVS egg catalog now mirrors the six live egg variants' Case, Tray, and Pcs conversions.

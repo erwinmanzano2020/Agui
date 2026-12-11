@@ -15,13 +15,13 @@ export default async function PhysicalCountPage({ params, searchParams }: {
   const { supabase } = await requireAuth(`${root}/physical-count`);
   const house = await loadBusinessBySlug(slug);
   if (!house || (branch && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(branch))) notFound();
-  const draft = await supabase.rpc("operations_physical_count_workspace", { p_house: house.id, p_branch: branch || undefined });
+  const draft = await supabase.rpc("operations_physical_count_unit_workspace", { p_house: house.id, p_branch: branch || undefined });
   if (draft.error?.code === "42501") notFound();
   if (draft.error || !draft.data) throw new Error("Could not open Physical Count.");
   const initial = draft.data;
   const selected = branch || (initial.branches.length === 1 ? initial.branches[0]?.id : undefined);
   const workspace = selected && !branch
-    ? await supabase.rpc("operations_physical_count_workspace", { p_house: house.id, p_branch: selected })
+    ? await supabase.rpc("operations_physical_count_unit_workspace", { p_house: house.id, p_branch: selected })
     : draft;
   if (workspace.error || !workspace.data) throw new Error("Could not load the branch count.");
   const data = workspace.data;
