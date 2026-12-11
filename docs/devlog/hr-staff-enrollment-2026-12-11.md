@@ -11,3 +11,5 @@ Review enrollment prefills the existing Add Employee form. HR runs the same Hous
 Local verification covers anonymous submission, shared contact details, token replacement and revocation, House-scoped reads, employee save and rollback, and the browser handoff into Add Employee. Production release and broader HR work require their own approval.
 
 The copied local workspace data exposed a collision between the existing per-House employee-code counter and the database-wide code uniqueness rule. Local verification advanced the test House's counter beyond the existing codes. The employee-code generator is outside this slice.
+
+Release preflight confirmed that the live House membership table lacked RLS and had client write grants. The invitation migration removes those grants where RLS is absent, so the enrollment queue can trust House membership. Existing business creation assigns the owner through a trusted server write after the authorized House insert. HR identity lookup and reuse keep their signatures and narrow results to the selected House.

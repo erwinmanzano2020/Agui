@@ -10,7 +10,7 @@ begin
 end;
 $$;
 
--- Some local fixtures have no House-role RLS. Role writes in that setup use trusted commands.
+-- Where House-role RLS is absent, permit role writes only through trusted commands.
 do $$
 begin
   if not (select relrowsecurity from pg_class where oid = 'public.house_roles'::regclass) then
