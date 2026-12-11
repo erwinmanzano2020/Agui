@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { Database } from "@/lib/db.types";
+import type { Database, PhysicalCountHistory } from "@/lib/db.types";
 import type { ProcessingData, WorkAction } from "@/lib/operations-processing.types";
 import type { HQDispatch } from "../types";
 import { describeReceivingDetails } from "../receiving-details";
@@ -8,12 +8,12 @@ import { stationControl, stationPrimary, stationSecondary } from "../station-con
 type Delivery = Database["public"]["Functions"]["operations_inventory_deliveries"]["Returns"]["deliveries"][number];
 type ImportedMovement = Database["public"]["Functions"]["operations_imported_hq_history"]["Returns"][number];
 export type MovementFilters = { kind?: string; branch?: string; q?: string };
-type Kind = "receive" | "send" | "processing";
+type Kind = "receive" | "send" | "processing" | "count";
 type Entry = {
   key: string; reference: string; kind: Kind; title: string; branch: string; at: string;
   detail?: string; note?: string; businessDate?: string; imported?: boolean; items: { name: string; amount: string }[];
 };
-const kinds = { receive: "Receive", send: "Send", processing: "Processing" };
+const kinds = { receive: "Receive", send: "Send", processing: "Processing", count: "Physical Count" };
 const actions: Record<WorkAction, string> = {
   progress: "Batch progress saved", ready: "Output marked ready", complete: "Batch finished",
   return: "Materials returned", cancel: "Batch canceled",
@@ -22,13 +22,23 @@ const time = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: 
 
 const businessDay = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeZone: "Asia/Manila" });
 
-export function MovementHistory({ root, filters, deliveries, releases, processing, imported }: {
+export function MovementHistory({ root, filters, deliveries, releases, processing, imported, counts = [] }: {
   root: string; filters: MovementFilters; deliveries: Delivery[]; releases: HQDispatch["releases"]; processing: ProcessingData; imported: ImportedMovement[];
+  counts?: PhysicalCountHistory[];
 }) {
   const branches = new Map(processing.branches.map((branch) => [branch.id, branch.name]));
   const entries: Entry[] = [
+    ...counts.map((count): Entry => ({
+      key: `count/${count.id}`, reference: count.id, kind: "count", title: "Physical count approved",
+      branch: count.branch, at: count.at, detail: `Approved by ${count.reviewedBy}`, note: count.reason,
+      items: count.items.map((line) => {
+        const difference = Math.round((line.counted - line.expected) * 1_000) / 1_000;
+        return { name: line.name, amount: `${difference > 0 ? "+" : ""}${difference} ${line.unit}` };
+      }),
+    })),
     ...imported.map((entry): Entry => ({
       ...entry, key: `vvs/${entry.key}`, detail: entry.detail ?? undefined, imported: true,
+      businessDate: entry.key.startsWith("agui-send/") ? undefined : entry.businessDate,
     })),
     ...deliveries.map((entry): Entry => ({
       key: `receive/${entry.legacy}/${entry.id}`, reference: entry.id, kind: "receive",
@@ -102,7 +112,9 @@ export function MovementHistory({ root, filters, deliveries, releases, processin
             </span>
           </summary>
           <div className="space-y-2 px-1 py-2">
-            {entry.imported && <p className="text-sm text-muted-foreground">Imported from VVS Staff Station</p>}
+            {entry.imported && <p className="text-sm text-muted-foreground">
+              {entry.key.startsWith("vvs/agui-send/") ? "Copied from live Agui" : "Imported from VVS Staff Station"}
+            </p>}
             {entry.detail && <p className="break-words text-sm">{entry.detail}</p>}
             {entry.note && <p className="whitespace-pre-wrap break-words text-sm">{entry.note}</p>}
             <ul className="space-y-1">{entry.items.map((line, index) =>

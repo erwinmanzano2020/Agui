@@ -1,5 +1,22 @@
 // src/lib/db.types.ts
 // NOTE: Hand-maintained subset. Replace with CLI-generated types when available.
+export type PhysicalCountLine = { name: string; unit: string; expected: number; counted: number };
+
+export type PhysicalCountProduct = {
+  id: string; name: string; sku: string | null; unit: string; expected: number; whole: boolean; mixed: boolean;
+};
+
+export type PhysicalCountWorkspace = {
+  canManage: boolean;
+  branches: { id: string; name: string }[];
+  products: PhysicalCountProduct[];
+  pending: { id: string; submittedAt: string; countedBy: string; lines: PhysicalCountLine[] }[];
+};
+
+export type PhysicalCountHistory = {
+  id: string; branch: string; at: string; reason: string; reviewedBy: string; items: PhysicalCountLine[];
+};
+
 export type Json =
   | string
   | number
@@ -1762,6 +1779,14 @@ export interface Database {
       }[]>;
       start_business_access_invite: FunctionDefinition<{ p_request: string; p_hash: string }, string>;
       finish_business_access_invite: FunctionDefinition<{ p_request: string; p_hash: string; p_sent: boolean }, undefined>;
+      operations_physical_count_workspace: FunctionDefinition<{ p_house: string; p_branch?: string }, PhysicalCountWorkspace>;
+      operations_submit_physical_count: FunctionDefinition<{
+        p_house: string; p_branch: string; p_count: string; p_lines: Json;
+      }, string>;
+      operations_review_physical_count: FunctionDefinition<{
+        p_house: string; p_count: string; p_approve: boolean; p_reason: string;
+      }, "posted" | "rejected">;
+      operations_physical_count_history: FunctionDefinition<{ p_house: string }, PhysicalCountHistory[]>;
       operations_get_hq_dispatch: FunctionDefinition<{ p_house: string },
         OperationsPickerPayload & {
           balances: { branch_id: string; house_item_id: string; unit: string; quantity: number }[];

@@ -39,7 +39,7 @@ export function DeviceSetup({ slug, data }: { slug: string; data: Setup }) {
   return <div className="space-y-4">
     <section className={panel}>
       <h2 className="text-xl font-semibold">Pair a device</h2>
-      <p>Generate a code, then open <Link className="font-semibold underline" href={`/hq-device/${slug}`}>HQ Station on the touchscreen</Link> and enter the code.</p>
+      <p>Generate a code, then open <Link className="font-semibold underline" href={`/hq-device/${slug}`}>Inventory Control Center on the touchscreen</Link> and enter the code.</p>
       <SetupForm slug={slug}>
         <label className="block">Device name<input className={stationControl} name="label" required maxLength={80} placeholder="Warehouse touchscreen" /></label>
         <label className="block">Branch<select className={stationControl} name="target" required>

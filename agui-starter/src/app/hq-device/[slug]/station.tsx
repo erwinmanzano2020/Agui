@@ -23,7 +23,7 @@ export function DeviceStation({ slug, device }: { slug: string; device: Device }
   const returnHome = () => { setStage("home"); router.refresh(); };
 
   if (!device) return <div data-movement-station className="agui-hq min-h-dvh"><main className="mx-auto max-w-md space-y-4 p-5 sm:py-20">
-    <h1 className="text-3xl font-semibold">Pair HQ Station</h1>
+    <h1 className="text-3xl font-semibold">Pair Inventory Control Center</h1>
     <form action={pairAction} className="space-y-4 rounded-2xl border border-border bg-card p-5">
       <label className="block space-y-2">Pairing code
         <input name="code" className={stationControl} autoComplete="off" autoCapitalize="none" spellCheck={false} required maxLength={32} />
@@ -35,13 +35,13 @@ export function DeviceStation({ slug, device }: { slug: string; device: Device }
 
   return <div className="agui-hq min-h-dvh" data-hq-shell data-movement-station>
     <div data-workspace-shell className="workspace-theme" data-brand-theme={resolveBrandTheme(device.branding?.theme)}>
-    <div className={styles.page}>
+    <div className={`${styles.page} ${styles.deviceIntro}`}>
     {stage === "home" && <main className="hq-station-home mx-auto max-w-5xl space-y-6 px-4 py-8 sm:space-y-8 sm:px-6 sm:py-10">
       <header className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           {device.branding && <BusinessMark name={device.branding.name} url={device.branding.logoUrl} />}
           <div className="min-w-0">
-            <h1 className="text-3xl font-semibold tracking-tight">HQ Station</h1>
+            <h1 className="text-3xl font-semibold tracking-tight">Inventory Control Center</h1>
             <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm">
               {device.branding && <span className="wrap-anywhere text-muted-foreground">{device.branding.name}</span>}
               {device.branches[0] && <span className="hq-station-branch wrap-anywhere">{device.branches[0].name}</span>}
@@ -69,7 +69,7 @@ export function DeviceStation({ slug, device }: { slug: string; device: Device }
     return <section className="mx-auto max-w-lg space-y-4 p-5">
       <h1 className="text-2xl font-semibold">{task}</h1>
       <p>No staff at this branch are enabled for this task. Ask the workspace owner to grant access in Device setup.</p>
-      <button className={stationSecondary} onClick={returnHome}>Back to HQ Station</button>
+      <button className={stationSecondary} onClick={returnHome}>Back to Inventory Control Center</button>
     </section>;
   }
 }

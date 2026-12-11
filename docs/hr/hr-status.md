@@ -3,8 +3,7 @@
 ## Current authority and posture
 
 - **Last audited:** 2026-08-28 UTC; GAP-025 contract canonicalized 2026-09-06 UTC.
-- **Active phase:** HR is the sole active development phase; POS remains paused
-  at merged PR #488.
+- **Active phase:** HR is paused after the Staff Enrollment release. Operations is active for the bounded Inventory Control Center slice. POS remains paused at merged PR #488.
 - **Current checkpoint source:** [HR Current-State Audit After Phase Re-entry](../devlog/hr-current-state-audit-2026-08-28.md).
 - **Execution boundary:** the audit is complete and the dependency-first HR
   Authorization Security Correction was subsequently implemented through PR
