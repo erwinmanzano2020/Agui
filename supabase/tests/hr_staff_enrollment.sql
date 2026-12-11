@@ -80,12 +80,19 @@ end;
 $$;
 insert into public.entities (id, display_name)
 select employee_entity, 'Enrollment Tester' from enrollment_test;
+update public.employee_code_counters c
+set next_value = greatest(c.next_value, (select coalesce(max(substring(code from 4)::integer), 0)
+  from public.employees where code ~ '^EI-[0-9]{1,3}$'))
+from enrollment_test f where c.house_id = f.house_id;
 
 set local role authenticated;
 do $$
 declare
   f enrollment_test%rowtype;
   v_submission uuid;
+  v_retry_submission uuid;
+  v_payload jsonb;
+  v_created jsonb;
   v_other_house uuid;
   v_other_branch uuid;
 begin
@@ -138,6 +145,25 @@ begin
     raise exception 'Enrollment could be detached from employee';
   exception when insufficient_privilege then null;
   end;
+  select id into strict v_retry_submission from public.hr_pending_staff_enrollments(f.house_id)
+    where email = f.contact and full_name = 'Other Contact Owner';
+  v_payload := jsonb_build_object('id', f.employee_id, 'staff_enrollment_id', v_retry_submission,
+    'full_name', 'Other Contact Owner', 'branch_id', f.branch_id, 'rate_per_day', 500, 'status', 'active');
+  begin
+    perform public.hr_insert_employee_with_identity(f.house_id, v_payload, f.contact, null);
+    raise exception 'Expected employee write to fail after the new identity was resolved';
+  exception when unique_violation then null;
+  end;
+  if not exists (select from public.hr_pending_staff_enrollments(f.house_id, v_retry_submission)) then
+    raise exception 'Failed save consumed the pending enrollment';
+  end if;
+  -- The retry would fail the House identity guard if the first attempt left an orphaned Entity.
+  v_created := public.hr_insert_employee_with_identity(f.house_id,
+    v_payload || jsonb_build_object('id', gen_random_uuid()), f.contact, null);
+  if v_created->>'entity_id' is null or
+     exists (select from public.hr_pending_staff_enrollments(f.house_id, v_retry_submission)) then
+    raise exception 'The pending enrollment could not be retried after an employee write failure';
+  end if;
   perform public.hr_revoke_staff_enrollment_link(f.house_id);
   if public.hr_staff_enrollment_business(f.current_token) is not null then
     raise exception 'Revocation did not disable link';
@@ -146,5 +172,5 @@ end;
 $$;
 reset role;
 
-select 'PASS: public submission, contact validation, House isolation, explicit employee conversion, rollback, rotation and revocation';
+select 'PASS: public submission, House isolation, atomic identity and employee retry, rotation and revocation';
 rollback;

@@ -6,7 +6,7 @@ House-wide HR owners and managers can open Employees → Staff Enrollment and ge
 
 Staff can submit their full name and at least one contact method while signed out. The link identifies the House. It does not confer sign-in access or create an Entity. Pending enrollments have no branch assignment. Only HR owners and managers with House-wide access can see the queue.
 
-Review enrollment prefills the existing Add Employee form. HR runs the same House-scoped lookup and explicit identity review, then chooses the branch and enters job details. The employee row keeps a reference to the enrollment. Creating that row and removing the enrollment from the pending queue happen in the same database transaction. A failed employee write leaves the enrollment pending.
+Review enrollment prefills the existing Add Employee form. HR runs the same House-scoped lookup and explicit identity review, then chooses the branch and enters job details. The employee row keeps a reference to the enrollment. Creating the identity when needed, inserting the employee, and completing the enrollment happen in the same database transaction. A failed write leaves the enrollment pending and rolls back the new identity so HR can retry with the same contact details.
 
 Local verification covers anonymous submission, shared contact details, token replacement and revocation, House-scoped reads, employee save and rollback, and the browser handoff into Add Employee. Production release and broader HR work require their own approval.
 

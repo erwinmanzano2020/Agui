@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { DUPLICATE_ACTIVE_EMPLOYEE_MESSAGE, EmployeeAccessError } from "@/lib/hr/employees";
 import type { Database, EmployeeRow, EmployeeInsert } from "@/lib/db.types";
-import { getIdentitySummariesForEmployees, type IdentitySummary } from "@/lib/hr/employee-identity";
+import { getIdentitySummariesForEmployees, lookupEntitiesForEmployee, type IdentitySummary } from "@/lib/hr/employee-identity";
 import type { HrBranchAccessDecision } from "./access";
 import { buildEmployeePhotoPath } from "./employee-photo";
 import type { EmployeeListFilters } from "./employees";
@@ -74,6 +74,11 @@ export type EmployeeUpdateInput = {
 
 export class EmployeeUpdateError extends Error {}
 export class EmployeeCreateError extends Error {}
+export class EmployeeIdentitySaveError extends EmployeeCreateError {
+  constructor(message: string, readonly code: string) {
+    super(message);
+  }
+}
 export class EmployeeBranchRequiredError extends EmployeeCreateError {}
 export class EmployeeBranchNotFoundError extends EmployeeCreateError {}
 export class EmployeeDuplicateIdentityError extends EmployeeCreateError {
@@ -100,6 +105,8 @@ export type EmployeeCreateInput = {
   photo_url?: string | null;
   photo_path?: string | null;
 };
+
+type EmployeeIdentityContact = { email: string | null; phone: string | null };
 
 async function findActiveEmployeeForEntity(
   supabase: SupabaseClient<Database>,
@@ -579,6 +586,7 @@ export async function createEmployeeForHouse(
   supabase: SupabaseClient<Database>,
   houseId: string,
   payload: EmployeeCreateInput,
+  identityContact?: EmployeeIdentityContact,
 ): Promise<EmployeeProfile> {
   if (!houseId?.trim()) {
     throw new EmployeeCreateError("house_id is required for employee creation");
@@ -612,15 +620,20 @@ export async function createEmployeeForHouse(
     photo_path: payload.photo_path ?? null,
   };
 
-  const { data, error } = await supabase
-    .from("employees")
-    .insert(insert)
-    .select(
+  const result = identityContact
+    ? await supabase.rpc("hr_insert_employee_with_identity", {
+      p_house: houseId, p_employee: insert, p_email: identityContact.email, p_phone: identityContact.phone,
+    })
+    : await supabase.from("employees").insert(insert).select(
       "id, house_id, code, entity_id, full_name, status, branch_id, rate_per_day, position_title, photo_url, photo_path, created_at, branches(id, name, house_id)",
-    )
-    .maybeSingle<EmployeeWithBranch>();
+    ).maybeSingle<EmployeeWithBranch>();
+  const data = result.data as EmployeeWithBranch | null;
+  const { error } = result;
 
   if (error) {
+    if (identityContact && (error.code === "PHE01" || error.code === "PGRST202" || error.message.includes("manage identities"))) {
+      throw new EmployeeIdentitySaveError(error.message, error.code);
+    }
     const duplicateError = isDuplicateActiveEmployeeError(error);
     console.error("[employees] failed to insert employee", {
       houseId,
@@ -629,8 +642,11 @@ export async function createEmployeeForHouse(
       message: (error as { message?: unknown }).message,
       duplicate: duplicateError,
     });
-    if (entityId && duplicateError) {
-      const existing = await findActiveEmployeeForEntity(supabase, houseId, entityId);
+    if (duplicateError && (entityId || identityContact)) {
+      const resolvedId = entityId ?? (identityContact
+        ? (await lookupEntitiesForEmployee(supabase, { houseId, ...identityContact }))[0]?.entityId
+        : null);
+      const existing = resolvedId ? await findActiveEmployeeForEntity(supabase, houseId, resolvedId) : null;
       throw buildDuplicateIdentityError(existing);
     }
     throw new EmployeeCreateError(error.message);
@@ -723,9 +739,10 @@ export async function createEmployeeForHouseWithAccess(
   access: HrBranchAccessDecision,
   houseId: string,
   payload: EmployeeCreateInput,
+  identityContact?: EmployeeIdentityContact,
 ): Promise<EmployeeProfile> {
   const targetBranchId = await resolveEmployeeCreateBranchForHouseWithAccess(supabase, access, houseId, payload.branch_id);
-  return createEmployeeForHouse(supabase, houseId, { ...payload, branch_id: targetBranchId });
+  return createEmployeeForHouse(supabase, houseId, { ...payload, branch_id: targetBranchId }, identityContact);
 }
 
 export async function resolveEmployeeCreateBranchForHouseWithAccess(

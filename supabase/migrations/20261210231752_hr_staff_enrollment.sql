@@ -149,15 +149,60 @@ create trigger zz_hr_complete_staff_enrollment
   before insert or update of staff_enrollment_id, house_id on public.employees
   for each row execute function hr_enrollment_internal.complete_on_employee_insert();
 
+-- Use the caller's employee policies and keep new identity creation in the same transaction as the insert.
+create function public.hr_insert_employee_with_identity(p_house uuid, p_employee jsonb, p_email text, p_phone text)
+returns jsonb language plpgsql security invoker set search_path = ''
+as $$
+declare
+  v_employee public.employees := jsonb_populate_record(null::public.employees, p_employee);
+  v_branch public.branches;
+  v_identifiers jsonb := jsonb_build_object('email', p_email, 'phone', p_phone);
+begin
+  if auth.uid() is null or v_employee.entity_id is not null or
+     (nullif(trim(p_email), '') is null and nullif(trim(p_phone), '') is null) then
+    raise insufficient_privilege using message = 'Sign in and provide contact details for the employee';
+  end if;
+  if v_employee.staff_enrollment_id is not null and
+     not exists (select from public.hr_pending_staff_enrollments(p_house, v_employee.staff_enrollment_id)) then
+    raise sqlstate 'HEN02' using message = 'Enrollment is no longer available';
+  end if;
+  if v_employee.staff_enrollment_id is not null and
+     exists (select from public.hr_lookup_entities_by_identifiers(p_house, v_identifiers)) then
+    raise sqlstate 'PHE01' using message = 'Check contact details and review the identity again';
+  end if;
+  v_employee.entity_id := public.hr_find_or_create_entity_for_employee(p_house, v_employee.full_name, p_email, p_phone);
+  if v_employee.entity_id is null or (v_employee.staff_enrollment_id is not null and
+     exists (select from public.hr_lookup_entities_by_identifiers(p_house, v_identifiers))) then
+    raise sqlstate 'PHE01' using message = 'Check contact details and review the identity again';
+  end if;
+  select * into v_branch from public.branches where id = v_employee.branch_id and house_id = p_house;
+  if not found then raise insufficient_privilege using message = 'Choose a branch in this business'; end if;
+  insert into public.employees(id, house_id, branch_id, full_name, entity_id, status, rate_per_day,
+    position_title, photo_url, photo_path, staff_enrollment_id)
+  values(coalesce(v_employee.id, gen_random_uuid()), p_house, v_branch.id, v_employee.full_name, v_employee.entity_id,
+    v_employee.status, v_employee.rate_per_day, v_employee.position_title, v_employee.photo_url, v_employee.photo_path,
+    v_employee.staff_enrollment_id) returning * into v_employee;
+  return jsonb_build_object(
+    'id', v_employee.id, 'house_id', v_employee.house_id, 'code', v_employee.code,
+    'entity_id', v_employee.entity_id, 'full_name', v_employee.full_name, 'status', v_employee.status,
+    'branch_id', v_employee.branch_id, 'rate_per_day', v_employee.rate_per_day, 'position_title', v_employee.position_title,
+    'photo_url', v_employee.photo_url, 'photo_path', v_employee.photo_path, 'created_at', v_employee.created_at,
+    'branches', jsonb_build_object('id', v_branch.id, 'name', v_branch.name, 'house_id', v_branch.house_id)
+  );
+end;
+$$;
+
 revoke all on function hr_enrollment_internal.require_manager(uuid),
   hr_enrollment_internal.complete_on_employee_insert(),
   public.hr_rotate_staff_enrollment_link(uuid, text), public.hr_revoke_staff_enrollment_link(uuid),
   public.hr_staff_enrollment_link_status(uuid), public.hr_staff_enrollment_business(text),
-  public.hr_submit_staff_enrollment(text, text, text, text), public.hr_pending_staff_enrollments(uuid, uuid)
+  public.hr_submit_staff_enrollment(text, text, text, text), public.hr_pending_staff_enrollments(uuid, uuid),
+  public.hr_insert_employee_with_identity(uuid, jsonb, text, text)
   from public, anon, authenticated, service_role;
 grant execute on function public.hr_staff_enrollment_business(text), public.hr_submit_staff_enrollment(text, text, text, text)
   to anon, authenticated;
 grant execute on function public.hr_rotate_staff_enrollment_link(uuid, text), public.hr_revoke_staff_enrollment_link(uuid),
-  public.hr_staff_enrollment_link_status(uuid), public.hr_pending_staff_enrollments(uuid, uuid) to authenticated;
+  public.hr_staff_enrollment_link_status(uuid), public.hr_pending_staff_enrollments(uuid, uuid),
+  public.hr_insert_employee_with_identity(uuid, jsonb, text, text) to authenticated;
 
 notify pgrst, 'reload schema';

@@ -1751,6 +1751,9 @@ export interface Database {
         p_token: string; p_full_name: string; p_email: string | null; p_phone: string | null;
       }, undefined>;
       hr_pending_staff_enrollments: FunctionDefinition<{ p_house: string; p_submission?: string }, StaffEnrollment[]>;
+      hr_insert_employee_with_identity: FunctionDefinition<{
+        p_house: string; p_employee: Json; p_email: string | null; p_phone: string | null;
+      }, Json>;
       issue_access_invite: FunctionDefinition<{ p_kind: string; p_email: string; p_hash: string; p_house?: string }, undefined>;
       accept_access_invite: FunctionDefinition<{ p_token: string }, { nextPath: string }>;
       request_business_access: FunctionDefinition<{ p_business: string; p_email: string }, undefined>;

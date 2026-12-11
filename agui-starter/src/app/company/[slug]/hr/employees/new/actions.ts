@@ -11,7 +11,6 @@ import {
   createEmployeeForHouseWithAccess,
 } from "@/lib/hr/employees-server";
 import {
-  findOrCreateEntityForEmployee,
   lookupEntitiesForEmployee,
   normalizeEmployeeEmail,
   normalizeEmployeePhoneDetails,
@@ -156,7 +155,7 @@ export async function createEmployeeAction(
     return { status: "error", message: "You are not allowed to add employees for this house." } satisfies CreateEmployeeState;
   }
 
-  let entityId: string | null = parsed.data.entity_id ?? null;
+  const entityId = parsed.data.entity_id ?? null;
   const hasIdentifierForIdentity =
     Boolean(normalizedEmail) || Boolean(normalizedPhone?.e164) || Boolean(normalizedPhone?.legacyLocal);
   if ((!entityId || parsed.data.staff_enrollment_id) && !hasIdentifierForIdentity) {
@@ -194,27 +193,6 @@ export async function createEmployeeAction(
       return reviewError;
     }
   }
-  if (!entityId) {
-    try {
-      const entityResult = await findOrCreateEntityForEmployee(supabase, {
-        ...identityContact,
-        fullName: parsed.data.full_name,
-      });
-      entityId = entityResult.entityId;
-      if (enrollmentId && (!entityId || (await lookupEntitiesForEmployee(supabase, identityContact)).length)) return reviewError;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to link employee identity right now.";
-      if (message.toLowerCase().includes("not allowed")) {
-        return { status: "error", message: "You are not allowed to create identities for this house." } satisfies CreateEmployeeState;
-      }
-      console.error("Failed to resolve employee entity", error);
-      return {
-        status: "error",
-        message: message || "Unable to link employee identity right now. Retry the lookup.",
-      } satisfies CreateEmployeeState;
-    }
-  }
-
   const payload: EmployeeCreateInput = {
     id: parsed.data.employee_id ?? undefined,
     staff_enrollment_id: enrollmentId,
@@ -229,7 +207,9 @@ export async function createEmployeeAction(
   };
 
   try {
-    const created = await createEmployeeForHouseWithAccess(supabase, access, parsed.data.houseId, payload);
+    const created = await createEmployeeForHouseWithAccess(
+      supabase, access, parsed.data.houseId, payload, entityId ? undefined : identityContact,
+    );
 
     const listPath = `/company/${parsed.data.houseSlug}/hr/employees`;
     revalidatePath(listPath);
