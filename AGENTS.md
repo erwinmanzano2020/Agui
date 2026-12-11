@@ -24,9 +24,9 @@ If a lower layer conflicts with a higher layer, stop and surface the conflict in
 Agui is phase-based, and only one active phase may be worked on at a time.
 
 Current phase status:
-1. HR System (paused phase)
+1. HR System (sole active phase, Staff Enrollment slice)
 2. POS (paused phase)
-3. Operations (sole active phase)
+3. Operations (paused phase)
 4. Finance
 5. Growth and advanced systems
 
@@ -37,16 +37,16 @@ Phase transition note:
 - POS paused after PR #488 and HR resumed for end-to-end MVP hardening. On 2026-12-01, the owner paused HR, kept POS paused, and activated Operations.
 - The preserved POS checkpoint is POS-F3 Slice 12 Tender Intent runtime. POS code and frozen contracts must remain untouched unless a future explicit Roadmap/phase decision reactivates POS.
 - The documentation/read-only HR current-state audit was the first permitted task after the governance transition and is retained as historical transition evidence.
-- HR Foundation Security Correction remains at its recorded checkpoint. The Roadmap authorizes the first Operations slice from staff receiving through the owner inventory view.
+- On 2026-12-11, the owner paused Operations and activated HR for the bounded Staff Enrollment slice documented in the Roadmap. HR Foundation Security Correction remains at its recorded checkpoint.
 
 ### Hard rules
 - Only the active phase may be worked on.
-- Only the bounded Operations work approved in the Roadmap may proceed.
+- Only the bounded Staff Enrollment work approved in the Roadmap may proceed.
 - No feature jumping.
 - No future-scope implementation unless the task explicitly authorizes shared foundation work.
 - No partial implementation “just to test” unless explicitly requested.
 
-HR, POS, Finance, and later systems remain gated until an explicit future Roadmap phase decision authorizes their start or resumption.
+Other HR work, Operations, POS, Finance, and later systems remain gated until an explicit future Roadmap decision authorizes their start or resumption.
 
 ---
 

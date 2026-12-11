@@ -67,6 +67,7 @@ export default async function HrEmployeesPage({ params, searchParams }: Props) {
   return (
     <EmployeesClient
       basePath={basePath}
+      showEnrollment={access.allowedByRole}
       employees={employeesResult.employees}
       branches={accessibleBranches}
       branchLoadError={branchResult.error}

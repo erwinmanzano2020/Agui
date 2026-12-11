@@ -2,6 +2,7 @@
 
 import { getSupabase } from "@/lib/supabase";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { getServiceSupabase } from "@/lib/supabase-service";
 import { uniqueSlug } from "@/lib/slug";
 import { getOrCreateEntityByIdentifier, getCurrentEntity } from "@/lib/auth/entity";
 
@@ -99,8 +100,8 @@ export async function createHouse(slug: string, input: CreateHouseInput) {
   if (e1?.code === "PPL02") throw new Error("You’ve used all the business slots for this account.");
   if (e1) throw new Error(e1.message);
 
-  // Assign owner role (idempotent upsert)
-  const { error: e2 } = await db
+  // The authenticated insert above authorizes this new House before its owner is assigned.
+  const { error: e2 } = await getServiceSupabase()
     .from("house_roles")
     .upsert(
       { house_id: house.id, entity_id: ownerEntity.id, role: "house_owner" },

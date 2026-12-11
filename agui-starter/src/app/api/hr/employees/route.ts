@@ -8,6 +8,7 @@ import {
   EmployeeBranchRequiredError,
   EmployeeCreateError,
   EmployeeDuplicateIdentityError,
+  EmployeeIdentitySaveError,
   EmployeeUpdateError,
   createEmployeeForHouseWithAccess,
   listEmployeesByHouse,
@@ -16,7 +17,6 @@ import {
 import { DUPLICATE_ACTIVE_EMPLOYEE_MESSAGE, EmployeeAccessError } from "@/lib/hr/employees";
 import { requireHrAccessWithBranch } from "@/lib/hr/access";
 import {
-  findOrCreateEntityForEmployee,
   normalizeEmployeeEmail,
   normalizeEmployeePhoneDetails,
 } from "@/lib/hr/employee-identity";
@@ -302,39 +302,10 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  let resolvedEntityId: string | null = parsed.data.entity_id ?? null;
-  if (!resolvedEntityId) {
-    try {
-      const entityResult = await findOrCreateEntityForEmployee(authed, {
-        houseId,
-        fullName: parsed.data.full_name,
-        email: normalizedEmail,
-        phone: normalizedPhone?.e164 ?? null,
-      });
-      resolvedEntityId = entityResult.entityId;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      logApiError({
-        route: ROUTE_NAME,
-        action: "link_entity",
-        userId,
-        entityId,
-        houseId,
-        error: message,
-      });
-      if (message.toLowerCase().includes("schema")) {
-        return jsonError(
-          503,
-          "Identity service unavailable: run latest migrations and reload PostgREST schema.",
-          { message },
-        );
-      }
-      if (message.toLowerCase().includes("not allowed")) {
-        return jsonError(403, "Not allowed to link identity", { message });
-      }
-      return jsonError(503, "Identity service is unavailable right now. Please retry the lookup.", { message });
-    }
-  }
+  const resolvedEntityId = parsed.data.entity_id ?? null;
+  const identityContact = !resolvedEntityId && (normalizedEmail || normalizedPhone)
+    ? { email: normalizedEmail, phone: normalizedPhone?.e164 ?? null }
+    : undefined;
 
   try {
     const created = await createEmployeeForHouseWithAccess(authed, hrAccess, houseId, {
@@ -344,7 +315,7 @@ export async function POST(req: NextRequest) {
       status: parsed.data.status ?? "active",
       entity_id: resolvedEntityId,
       position_title: parsed.data.position_title?.trim() || null,
-    });
+    }, identityContact);
 
     return NextResponse.json({ employee: created }, { status: 201 });
   } catch (error) {
@@ -369,6 +340,10 @@ export async function POST(req: NextRequest) {
         existing_employee_code: error.employeeCode,
         existing_employee_name: error.employeeName,
       });
+    }
+    if (error instanceof EmployeeIdentitySaveError) {
+      if (error.message.toLowerCase().includes("not allowed")) return jsonError(403, "Not allowed to link identity");
+      return jsonError(503, "Identity service is unavailable right now. Please retry the lookup.", { message: error.message });
     }
     if (error instanceof EmployeeCreateError) {
       return jsonError(500, "Failed to create employee", { message: error.message });

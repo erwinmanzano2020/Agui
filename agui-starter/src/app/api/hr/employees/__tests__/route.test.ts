@@ -383,7 +383,6 @@ describe("POST /api/hr/employees boundary error mapping", () => {
   });
 
   it("runs identity linking after branch gate passes", async () => {
-    let identityCalls = 0;
     mock.method(featureGuard, "requireAnyFeatureAccessApi", async () => null);
     mock.method(supabaseServer, "createServerSupabaseClient", async () => createSupabaseStub() as never);
     mock.method(supabaseService, "getServiceSupabase", () => ({}) as never);
@@ -402,11 +401,7 @@ describe("POST /api/hr/employees boundary error mapping", () => {
       allowedBranchIds: [],
     }) as never);
     mock.method(employeesServer, "resolveEmployeeCreateBranchForHouseWithAccess", async () => BRANCH_ID);
-    mock.method(employeeIdentity, "findOrCreateEntityForEmployee", async () => {
-      identityCalls += 1;
-      return { entityId: "entity-linked" };
-    });
-    mock.method(employeesServer, "createEmployeeForHouseWithAccess", async () => ({
+    const create = mock.method(employeesServer, "createEmployeeForHouseWithAccess", async () => ({
       id: "emp-1",
       house_id: HOUSE_ID,
       code: "EI-001",
@@ -432,7 +427,8 @@ describe("POST /api/hr/employees boundary error mapping", () => {
     );
 
     assert.equal(response.status, 201);
-    assert.equal(identityCalls, 1);
+    assert.equal(create.mock.callCount(), 1);
+    assert.deepEqual(create.mock.calls[0].arguments[4], { email: "allowed@example.com", phone: null });
   });
 
   it("applies canonical auth -> entity -> feature ordering", async () => {

@@ -14,6 +14,7 @@ const PUBLIC_PATHS: (string | RegExp)[] = [
   "/",                 // landing
   "/welcome",          // magic-link entry
   "/auth/callback",    // email link lands here
+  /^\/access-invite\/[0-9a-f]{64}$/,
   /^\/apply(\/.*)?$/,  // public apply flows
   /^\/enroll(\/.*)?$/, // public enroll flows
   /^\/api\/auth\/session$/,          // cookie sync endpoint
