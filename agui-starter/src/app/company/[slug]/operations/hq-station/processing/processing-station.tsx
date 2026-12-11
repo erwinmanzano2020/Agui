@@ -360,7 +360,7 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
     {!draft ? <>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div className="flex flex-wrap items-center gap-3">
-          {device && <button type="button" className={stationSecondary} onClick={device.onHome}>Back to HQ Station</button>}
+          {device && <button type="button" className={stationSecondary} onClick={device.onHome}>Back to Inventory Control Center</button>}
           <h1 className="text-2xl font-semibold">Processing</h1>
         </div>
         <nav aria-label="Processing views" className="flex flex-wrap gap-2">

@@ -99,7 +99,7 @@ export function AppShell({
           <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
             <Link href={stationHome} className="inline-flex min-h-11 items-center gap-2 !text-[color:hsl(var(--fg-hsl))]">
               <span aria-hidden="true" className="grid size-8 place-items-center rounded-lg bg-[hsl(var(--fg-hsl))] text-sm font-bold text-[color:hsl(var(--bg-hsl))]">A</span>
-              <span className="font-semibold">HQ Station</span>
+              <span className="font-semibold">Inventory Control Center</span>
             </Link>
             <div className="flex items-center gap-2 sm:gap-3">
               <ThemeToggle className="size-11 p-0" />

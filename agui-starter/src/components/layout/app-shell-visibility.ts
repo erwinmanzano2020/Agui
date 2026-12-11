@@ -1,5 +1,5 @@
 export function operationsStationHome(pathname: string | null): string | null {
-  const match = pathname?.match(/^(\/company\/[^/]+\/operations)\/(?:hq-station(?:\/(?:send|processing|device))?|staff-station|inventory)\/?$/);
+  const match = pathname?.match(/^(\/company\/[^/]+\/operations)\/(?:hq-station(?:\/(?:send|processing|device))?|staff-station|inventory|physical-count)\/?$/);
   return match ? `${match[1]}/hq-station` : null;
 }
 

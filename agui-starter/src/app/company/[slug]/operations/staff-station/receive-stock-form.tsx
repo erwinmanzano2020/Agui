@@ -177,8 +177,8 @@ export default function ReceiveStockForm({ slug, branches, products, canManage, 
           onChange={(value) => { setDetails(value); setDetailsProblem(null); }}
           onPaperless={(value) => { setDetails(value); setDetailsProblem(null); continueToItems(value); }} />
         <div className="flex flex-wrap justify-end gap-2">
-          {!configured && (device ? <button type="button" className={stationSecondary} onClick={device.onHome}>Back to HQ Station</button>
-            : <Link href={home} className={stationSecondary + " inline-flex items-center !text-inherit"}>Back to HQ Station</Link>)}
+          {!configured && (device ? <button type="button" className={stationSecondary} onClick={device.onHome}>Back to Inventory Control Center</button>
+            : <Link href={home} className={stationSecondary + " inline-flex items-center !text-inherit"}>Back to Inventory Control Center</Link>)}
           {details.source && details.document && <button className={stationPrimary}>Choose items</button>}
         </div>
       </form>

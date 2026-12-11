@@ -348,8 +348,8 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
         </div>
         {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
         <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-border bg-card pt-3">
-          {!configured && (device ? <button type="button" className={stationSecondary + " min-h-12"} onClick={goHome}>Back to HQ Station</button> :
-            <Link href={home} className={stationSecondary + " inline-flex min-h-12 items-center !text-inherit"}>Back to HQ Station</Link>)}
+          {!configured && (device ? <button type="button" className={stationSecondary + " min-h-12"} onClick={goHome}>Back to Inventory Control Center</button> :
+            <Link href={home} className={stationSecondary + " inline-flex min-h-12 items-center !text-inherit"}>Back to Inventory Control Center</Link>)}
           <button className={stationPrimary + " min-h-12 px-6"} disabled={!branch || !hasStock || !destination || !personName(preparedBy)}>Choose items</button>
         </div>
       </form>}

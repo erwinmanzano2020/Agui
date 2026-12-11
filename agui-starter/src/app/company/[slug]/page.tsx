@@ -124,7 +124,7 @@ export default async function CompanyLauncher({ params }: { params: Promise<{ sl
             <section className="space-y-3" aria-labelledby="operations-heading">
               <h2 id="operations-heading" className="text-base font-semibold">Operations</h2>
               <TileGrid className={launcherGrid}>
-                <AppTile href={`/company/${slug}/operations/hq-station`} title="HQ Station" desc="Receive, process, and send stock" icon={<OpsIcon />} />
+                <AppTile href={`/company/${slug}/operations/hq-station`} title="Inventory Control Center" desc="Receive, process, and send stock" icon={<OpsIcon />} />
                 <AppTile href={operations.defaultRoute} title="Inventory" desc="View available stock" icon={<OverviewIcon />} />
                 <AppTile href={`${operations.defaultRoute}#movement-history`} title="Movement history" desc="Receipts, dispatches, batches" icon={<OverviewIcon />} />
               </TileGrid>

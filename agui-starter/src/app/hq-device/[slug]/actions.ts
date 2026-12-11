@@ -36,7 +36,7 @@ export async function loadPairedDevice(slug: string) {
   const [{ data, error }, { data: tasks, error: taskError }] = await Promise.all([
     db.rpc("operations_get_hq_device", args), db.rpc("operations_get_paired_tasks", args),
   ]);
-  if (error) throw new Error("Could not load HQ Station.");
+  if (error) throw new Error("Could not load Inventory Control Center.");
   // The existing Send station can load while the additive migration is rolling out.
   if (taskError && taskError.code !== "PGRST202") throw new Error("Could not load station tasks.");
   return data ? { ...data, tasks } : null;
@@ -62,7 +62,7 @@ export async function confirmDeviceRelease(slug: string, dispatcher: string, pin
     return { error: "Check the dispatcher, destination, and six-digit PIN.", retry: false };
   }
   const db = await createServerSupabaseClient();
-  const { data, error } = await db.rpc("operations_hq_device_release_checked", {
+  const { data, error } = await db.rpc("operations_hq_device_release", {
     p_slug: slug, p_session: session, p_dispatcher: dispatcher, p_pin: pin,
     p_destination: request.destination, p_request: request.id, p_lines: request.lines, p_handoff: request.handoff,
   });
