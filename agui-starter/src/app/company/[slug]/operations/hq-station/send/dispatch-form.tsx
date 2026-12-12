@@ -8,7 +8,7 @@ import { StationFrame } from "../../station-frame";
 import styles from "../../station-frame.module.css";
 import { StationDialog, stationControl, stationPrimary, stationSecondary } from "../../station-dialog";
 import { SelectedStock, StationQuantity, type StockLine } from "../../station-quantity";
-import { StationReceipt, StationReviewHeading, StationReviewLines } from "../../station-summary";
+import { StationReceipt, StationReleaseLines, StationReviewHeading, StationReviewLines } from "../../station-summary";
 import type { HQDispatch, PickerProduct } from "../../types";
 import { addDestination, releaseStock, type HQHandoff, type ReleaseReceipt, type ReleaseRequest } from "./actions";
 import { confirmDeviceRelease } from "@/app/hq-device/[slug]/actions";
@@ -175,12 +175,17 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
   const summary = `Prepared by ${personName(preparedBy) ?? ""}`;
   const goHome = device ? () => { if (!locked.current && (!submitted || released)) device.onHome(); } : undefined;
   if (released) return <StationReceipt heading={heading} title="Stock released" reference={released.id} home={home} onHome={goHome}
-    releaseDetails={{ route: branchName ? `${branchName} → ${released.destination}` : released.destination, releasedAt: released.released_at }}>
-    <StationReviewLines lines={lines} compactReceipt />
+    releaseDetails={{
+      route: branchName ? `${branchName} → ${released.destination}` : released.destination,
+      releasedAt: released.released_at,
+      careOf: submitted?.handoff.handoff_to ?? handoff.name.trim(),
+    }}>
+    <StationReleaseLines lines={lines} />
     <div>
-      <p>{summary}</p>
-      <p>Checked by {personName(checkedBy)}</p>
-      <p>{handoff.mode === "delivery" ? "Delivered by" : "Picked up by"} {handoff.name.trim()}</p>
+      {preparedBy === checkedBy ? <p>Prepared &amp; checked by {personName(checkedBy)}</p> : <>
+        <p>{summary}</p>
+        <p>Checked by {personName(checkedBy)}</p>
+      </>}
     </div>
   </StationReceipt>;
 

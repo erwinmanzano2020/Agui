@@ -4,16 +4,43 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import { stationPrimary, stationSecondary } from "./station-controls";
-import { showQuantities, StockProductLabel, type StockLine } from "./station-quantity";
+import { productUnits, showQuantities, StockProductLabel, type StockLine } from "./station-quantity";
 import styles from "./station-frame.module.css";
 
-export function StationReviewLines({ lines, emphasizeVariant = false, compactReceipt = false }: { lines: StockLine[]; emphasizeVariant?: boolean; compactReceipt?: boolean }) {
+export function StationReviewLines({ lines, emphasizeVariant = false }: { lines: StockLine[]; emphasizeVariant?: boolean }) {
   return <ul className="divide-y divide-border">
     {lines.map((line) => <li key={line.product.id} className="flex items-start justify-between gap-3 py-3">
-      <StockProductLabel product={line.product} emphasizeVariant={emphasizeVariant} compactReceipt={compactReceipt} />
+      <StockProductLabel product={line.product} emphasizeVariant={emphasizeVariant} />
       <strong className="max-w-[48%] shrink-0 text-right text-lg tabular-nums">{showQuantities(line)}</strong>
     </li>)}
   </ul>;
+}
+
+export function StationReleaseLines({ lines }: { lines: StockLine[] }) {
+  return <div>
+    <table className="release-items w-full table-fixed text-left text-sm">
+      <thead>
+        <tr className="border-b border-border">
+          <th scope="col" className="w-[20%] py-1 pr-2 text-right">Qty</th>
+          <th scope="col" className="w-[23%] py-1 pr-2">UOM</th>
+          <th scope="col" className="py-1">Item Description</th>
+        </tr>
+      </thead>
+      {lines.map(({ product, entries }) => {
+        const units = productUnits(product).filter((unit) => entries[unit.code]);
+        return <tbody key={product.id} className="border-b border-border align-top">
+          {units.map((unit, index) => <tr key={unit.code}>
+            <td className="py-1 pr-2 text-right font-semibold tabular-nums [overflow-wrap:anywhere]">{entries[unit.code]}</td>
+            <td className="py-1 pr-2 [overflow-wrap:anywhere]">{unit.label}</td>
+            {index === 0 && <td rowSpan={units.length} className="py-1 [overflow-wrap:anywhere]">
+              <StockProductLabel product={product} compactReceipt />
+            </td>}
+          </tr>)}
+        </tbody>;
+      })}
+    </table>
+    <p className="mt-2 font-semibold">Total items: {lines.length}</p>
+  </div>;
 }
 
 export function StationReviewHeading({ heading, title, context }: {
@@ -28,7 +55,7 @@ export function StationReviewHeading({ heading, title, context }: {
 export function StationReceipt({ heading, title, reference, children, home, onHome, next, releaseDetails }: {
   heading?: Ref<HTMLHeadingElement>; title: string; reference: string; children?: ReactNode;
   home: string; onHome?: () => void; next?: ReactNode;
-  releaseDetails?: { route: string; releasedAt: string };
+  releaseDetails?: { route: string; releasedAt: string; careOf: string };
 }) {
   const router = useRouter();
   const content = useRef<HTMLDivElement>(null);
@@ -58,6 +85,7 @@ export function StationReceipt({ heading, title, reference, children, home, onHo
         <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold"><span aria-hidden="true">✓ </span>{title}</h2>
         {releaseDetails && <>
           <p className="text-lg font-semibold">{releaseDetails.route}</p>
+          <p className="[overflow-wrap:anywhere]"><strong>Care of:</strong> {releaseDetails.careOf}</p>
           <p><time dateTime={releaseDetails.releasedAt}>{releaseTime.format(new Date(releaseDetails.releasedAt))}</time></p>
         </>}
         <p className="mt-1 text-sm">Reference <span className="font-mono font-semibold">{reference.slice(0, 8).toUpperCase()}</span></p>
@@ -95,7 +123,7 @@ function printThermalReceipt(content: HTMLDivElement, release: boolean, onPrinte
     target.open();
     target.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Inventory receipt</title><style>
       @page { margin: 2mm; }
-      body { color: #000; width: 48mm; max-width: 100%; margin: 0 auto; font: 11px/1.35 Arial, sans-serif; overflow-wrap: anywhere; ${release ? "padding-bottom: 15mm;" : ""} }
+      body { color: #000; width: 48mm; max-width: 100%; margin: 0 auto; font: 11px/1.35 Arial, sans-serif; overflow-wrap: anywhere; }
       h2 { margin: 0 0 4px; font-size: 14px; }
       p { margin: 2px 0; }
       header > p:first-of-type strong { font-size: 13px; }
@@ -104,9 +132,24 @@ function printThermalReceipt(content: HTMLDivElement, release: boolean, onPrinte
       li { padding: 4px 0; border-bottom: 1px dotted #000; break-inside: avoid; }
       li strong { display: block; }
       [aria-hidden="true"] { display: none; }
+      .release-items { width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 4px; }
+      .release-items thead { border-bottom: 1px solid #000; }
+      .release-items tbody { border-bottom: 1px dotted #000; page-break-inside: avoid; break-inside: avoid; }
+      .release-items th, .release-items td { text-align: left; vertical-align: top; padding: 2px 3px 2px 0; }
+      .release-items th { font-size: 10px; text-transform: uppercase; }
+      .release-items th:first-child, .release-items td:first-child { width: 20%; text-align: right; font-weight: bold; }
+      .release-items th:nth-child(2) { width: 23%; }
+      .release-tear { margin-top: 15mm; height: 1px; page-break-inside: avoid; break-inside: avoid; }
+      .release-tear::after { content: ""; display: block; width: 18mm; margin: auto; border-top: 1px dashed #000; }
     </style></head><body></body></html>`);
     target.close();
     target.body.append(content.cloneNode(true));
+    if (release) {
+      // Print ink after the gap so it is part of the receipt content.
+      const guide = target.createElement("div");
+      guide.className = "release-tear";
+      target.body.append(guide);
+    }
     const cleanup = window.setTimeout(() => { frame.remove(); onTimeout(); }, 120_000);
     printer.addEventListener("afterprint", () => {
       window.clearTimeout(cleanup);

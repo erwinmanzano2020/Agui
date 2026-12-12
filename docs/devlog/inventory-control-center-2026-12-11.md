@@ -25,3 +25,7 @@ Local checks covered unauthorized release, bad PIN with no deduction, a repeat r
 ## Counting units
 
 The quantity picker sorts by the number of stock units per counting unit, largest to smallest. The first field receives focus for a preselected product and when staff choose a variant. Physical Count displays the same ordering. Tap the product name or press Enter in search to move to its largest counting unit. Blank quantities skip the product and an explicit zero counts an empty shelf. The count service validates the current conversion before storing the total in the existing stock unit. For eggs, 1 Case plus 5 Trays plus 2 Pcs equals 512 Pcs. The local VVS egg catalog now mirrors the six live egg variants' Case, Tray, and Pcs conversions.
+
+## Send Stock receipt layout
+
+The release receipt puts the delivery or pickup name under the destination as Care of. The Qty, UOM, and Item Description table groups multiple counting units under one product description. Total items counts products. When the same staff member prepared and checked the stock, the receipt uses one attribution line. The print view adds a short dashed tear guide 15 mm below the footer so that the gap is followed by printed content. Verify that the full footer clears the tear edge on GL Printer58.
