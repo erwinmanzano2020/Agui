@@ -15,18 +15,21 @@ export async function recordReturn(slug: string, release: string, request: strin
   if (form.get("received") !== "yes") return { error: "Confirm the stock has already arrived." };
 
   const amounts = new Map<string, { product: string; restocked: string; held: string }>();
-  for (const [field, value] of form) {
+  let invalidQuantity = false;
+  form.forEach((value, field) => {
     const match = /^(restocked|held):(.+)$/.exec(field);
-    if (!match || typeof value !== "string" || !value.trim()) continue;
+    if (!match || typeof value !== "string" || !value.trim()) return;
     const [, kind, product] = match;
     if (!uuid.test(product) || !/^\d{1,7}(?:\.\d{1,3})?$/.test(value.trim())) {
-      return { error: "Check the quantities. Use up to three decimal places." };
+      invalidQuantity = true;
+      return;
     }
     const line = amounts.get(product) ?? { product, restocked: "0", held: "0" };
     if (kind === "restocked") line.restocked = value.trim();
     else line.held = value.trim();
     amounts.set(product, line);
-  }
+  });
+  if (invalidQuantity) return { error: "Check the quantities. Use up to three decimal places." };
   const lines = [...amounts.values()].filter((line) => Number(line.restocked) + Number(line.held) > 0);
   if (!lines.length || lines.length > 50) return { error: "Enter a returned quantity for at least one product." };
 
