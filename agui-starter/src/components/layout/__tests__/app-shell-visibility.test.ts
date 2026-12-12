@@ -6,7 +6,7 @@ import { isPublicShellBypassPath, operationsStationHome } from "@/components/lay
 describe("app shell visibility", () => {
   it("uses the private HQ shell only on station routes", () => {
     const root = "/company/demo/operations";
-    for (const suffix of ["hq-station", "hq-station/send", "hq-station/processing", "staff-station/", "inventory", "physical-count"]) {
+    for (const suffix of ["hq-station", "hq-station/send", "hq-station/processing", "staff-station/", "inventory", "inventory/returns/00000000-0000-0000-0000-000000000001", "physical-count"]) {
       const route = `${root}/${suffix}`;
       assert.equal(operationsStationHome(route), `${root}/hq-station`);
       assert.equal(isPublicShellBypassPath(route), false);

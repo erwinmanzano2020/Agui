@@ -11,13 +11,14 @@ import { BusinessMark } from "@/components/ui/business-mark";
 import { resolveBrandTheme } from "@/lib/settings/brand-theme";
 import { stationControl, stationPrimary, stationSecondary } from "@/app/company/[slug]/operations/station-controls";
 import styles from "@/app/company/[slug]/operations/station-frame.module.css";
+import { DeviceReturns } from "./returns";
 import { pairHqDevice, type loadPairedDevice } from "./actions";
 
 type Device = Awaited<ReturnType<typeof loadPairedDevice>>;
 
 export function DeviceStation({ slug, device }: { slug: string; device: Device }) {
   const [pair, pairAction, pairing] = useActionState(pairHqDevice.bind(null, slug), {});
-  const [stage, setStage] = useState<"home" | "send" | "receive" | "processing">("home");
+  const [stage, setStage] = useState<"home" | "send" | "receive" | "processing" | "return" | "checking">("home");
   const router = useRouter();
   const home = `/hq-device/${slug}`;
   const returnHome = () => { setStage("home"); router.refresh(); };
@@ -54,6 +55,11 @@ export function DeviceStation({ slug, device }: { slug: string; device: Device }
         <StationTask task="receive" onClick={() => setStage("receive")} />
         <StationTask task="send" onClick={() => setStage("send")} />
         <StationTask task="processing" onClick={() => setStage("processing")} />
+        {device.returns && <>
+          <StationTask task="return" onClick={() => setStage("return")} />
+          <StationTask task="checking" caption={device.returns.checkers.length ? `${device.returns.queue.length} pending` : undefined}
+            onClick={() => setStage("checking")} />
+        </>}
       </div>
     </main>}
     {stage === "send" && (device.dispatchers.length ? <DispatchForm slug={slug} data={device} startInHistory={false}
@@ -63,6 +69,11 @@ export function DeviceStation({ slug, device }: { slug: string; device: Device }
       suppliers={[]} device={{ home, people: device.tasks.receivers, onHome: returnHome }} /> : unavailable("Receive Stock"))}
     {stage === "processing" && (device.tasks?.processing ? <ProcessingStation slug={slug} data={device.tasks.processing}
       initialView="new" device={{ home, people: device.tasks.processors, onHome: returnHome }} /> : unavailable("Processing"))}
+    {(stage === "return" || stage === "checking") && device.returns && (
+      (stage === "return" ? device.returns.receivers : device.returns.checkers).length
+        ? <DeviceReturns key={stage} kind={stage} slug={slug} data={device.returns} onHome={returnHome} />
+        : unavailable(stage === "return" ? "Return Stock" : "For Checking")
+    )}
     </div>
   </div></div>;
   function unavailable(task: string) {

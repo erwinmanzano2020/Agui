@@ -24,16 +24,18 @@ export default async function OperationsInventory({ params, searchParams }: {
   const house = await loadBusinessBySlug(slug);
   if (!house) notFound();
 
-  const [{ data, error }, { data: heldData, error: heldError }, dispatch, processing, imported, counts] = await Promise.all([
+  const [{ data, error }, { data: heldData, error: heldError }, dispatch, processing, imported, counts, returns, decisions] = await Promise.all([
     supabase.rpc("operations_inventory_deliveries", { p_house: house.id }),
     supabase.rpc("operations_get_processing_held_stock", { p_house: house.id }),
     supabase.rpc("operations_get_hq_dispatch", { p_house: house.id }),
     supabase.rpc("operations_get_processing_work", { p_house: house.id }),
     supabase.rpc("operations_imported_hq_history", { p_house: house.id }),
     supabase.rpc("operations_physical_count_history", { p_house: house.id }),
+    supabase.rpc("operations_hq_return_history", { p_house: house.id }),
+    supabase.rpc("operations_hq_return_decision_history", { p_house: house.id }),
   ]);
   if (error?.code === "42501") redirect(`${root}/staff-station`);
-  if (error || heldError || dispatch.error || processing.error || imported.error || counts.error || !data || !heldData || !dispatch.data || !processing.data) {
+  if (error || heldError || dispatch.error || processing.error || imported.error || counts.error || returns.error || (decisions.error && decisions.error.code !== "PGRST202") || !data || !heldData || !dispatch.data || !processing.data) {
     throw new Error("Could not load inventory.");
   }
   const { balances, deliveries } = data as Inventory;
@@ -69,7 +71,7 @@ export default async function OperationsInventory({ params, searchParams }: {
       </p>}
       <section aria-labelledby="stock-heading" className="rounded-xl border border-border bg-[hsl(var(--bg-hsl))] p-5">
         <h2 id="stock-heading" className="text-lg font-semibold">Stock balance</h2>
-        <p className="mt-1 text-sm">Available stock after receiving, processing, and HQ releases.</p>
+        <p className="mt-1 text-sm">Available stock after receiving, processing, releases, and returns.</p>
         {balances.length === 0 ? <div className="mt-4 space-y-2">
           <p>No stock has been received yet.</p>
           <Link className="inline-flex min-h-11 items-center !text-[color:hsl(var(--fg-hsl))] underline" href={`${root}/staff-station`}>Receive your first delivery</Link>
@@ -98,7 +100,7 @@ export default async function OperationsInventory({ params, searchParams }: {
         </ul>
       </section>}
       <MovementHistory root={root} filters={filters} deliveries={deliveries} releases={dispatch.data.releases}
-        processing={processing.data as ProcessingData} imported={imported.data ?? []} counts={counts.data ?? []} />
+        processing={processing.data as ProcessingData} imported={imported.data ?? []} counts={counts.data ?? []} returns={returns.data ?? []} decisions={decisions.data ?? []} />
     </main>
   );
 }

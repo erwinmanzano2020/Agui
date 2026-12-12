@@ -29,3 +29,13 @@ The quantity picker sorts by the number of stock units per counting unit, larges
 ## Send Stock receipt layout
 
 The release receipt puts the delivery or pickup name under the destination as Care of. The Qty, UOM, and Item Description table groups multiple counting units under one product description. Total items counts products. When the same staff member prepared and checked the stock, the receipt uses one attribution line. The print view adds a short dashed tear guide 15 mm below the footer so that the gap is followed by printed content. Verify that the full footer clears the tear edge on GL Printer58.
+
+## Paired Return Stock and For Checking
+
+In signed-in ICC, an owner opens Device setup and grants **Return stock**, **Decide held returns**, or both to active staff assigned to the paired branch. Staff with an existing branch PIN can keep it when permissions change. Both new permissions default to off. Staff record returns and checking decisions at the paired ICC without a workspace sign-in.
+
+In **Return Stock**, choose the original release or search by its reference or destination. Enter quantities under **Restock** and **Damaged / Needs checking** using the original stock unit, add a reason, and confirm with the receiver's PIN. The original release caps how much can be returned. Signed-in Return to HQ is still available to the existing inventory managers.
+
+**For Checking** lists held return lines at the device's branch. The checker enters how much to restock or write off, adds a reason, and confirms with their personal PIN. Quantities left over stay pending. Only stock cleared to restock increases available inventory. A write-off removes the quantity from the queue without a second inventory movement. Movement History includes the receipt, checker, reason, quantities and original release reference. Use its **Return** filter to see both types of entry.
+
+Migration `20261212000001_operations_paired_returns_and_checking.sql` adds private decision records and grants, and extends the ledger with cleared restocks. Existing RPC signatures stay callable. New device RPCs verify the current pairing under the original house and branch and require the applicable employee PIN for writes. Employee identity records and existing assignment rules stay as they were. Direct table access is revoked. The migration reloads the PostgREST schema cache. Pairing is online. Checking decisions are recorded through the device, and signed-in managers can review the audit history.

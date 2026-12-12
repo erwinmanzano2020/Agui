@@ -63,6 +63,8 @@ export function DeviceSetup({ slug, data }: { slug: string; data: Setup }) {
           <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="send" defaultChecked={person.send ?? person.enabled} /> Send stock</label>
           <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="receive" defaultChecked={person.receive} /> Receive stock</label>
           <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="process" defaultChecked={person.process} /> Processing</label>
+          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="return" defaultChecked={person.canReturn} /> Return stock</label>
+          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="check-return" defaultChecked={person.canCheckReturn} /> Decide held returns</label>
         </div>
         <label className="block max-w-60">{person.enabled ? "New PIN (optional)" : "Personal PIN"}
           <input className={stationControl} type="password" name="pin" inputMode="numeric" autoComplete="new-password" maxLength={6} />
