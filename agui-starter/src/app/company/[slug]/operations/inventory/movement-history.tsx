@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { Database, PhysicalCountHistory } from "@/lib/db.types";
+import type { Database, PhysicalCountHistory, ReturnDecisionHistory, StockReturnHistory } from "@/lib/db.types";
 import type { ProcessingData, WorkAction } from "@/lib/operations-processing.types";
 import type { HQDispatch } from "../types";
 import { describeReceivingDetails } from "../receiving-details";
@@ -8,12 +8,12 @@ import { stationControl, stationPrimary, stationSecondary } from "../station-con
 type Delivery = Database["public"]["Functions"]["operations_inventory_deliveries"]["Returns"]["deliveries"][number];
 type ImportedMovement = Database["public"]["Functions"]["operations_imported_hq_history"]["Returns"][number];
 export type MovementFilters = { kind?: string; branch?: string; q?: string };
-type Kind = "receive" | "send" | "processing" | "count";
+type Kind = "receive" | "send" | "processing" | "count" | "return";
 type Entry = {
   key: string; reference: string; kind: Kind; title: string; branch: string; at: string;
-  detail?: string; note?: string; businessDate?: string; imported?: boolean; items: { name: string; amount: string }[];
+  detail?: string; note?: string; businessDate?: string; imported?: boolean; returnHref?: string; items: { name: string; amount: string }[];
 };
-const kinds = { receive: "Receive", send: "Send", processing: "Processing", count: "Physical Count" };
+const kinds = { receive: "Receive", send: "Send", processing: "Processing", count: "Physical Count", return: "Return" };
 const actions: Record<WorkAction, string> = {
   progress: "Batch progress saved", ready: "Output marked ready", complete: "Batch finished",
   return: "Materials returned", cancel: "Batch canceled",
@@ -22,12 +22,30 @@ const time = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: 
 
 const businessDay = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeZone: "Asia/Manila" });
 
-export function MovementHistory({ root, filters, deliveries, releases, processing, imported, counts = [] }: {
+export function MovementHistory({ root, filters, deliveries, releases, processing, imported, counts = [], returns = [], decisions = [] }: {
   root: string; filters: MovementFilters; deliveries: Delivery[]; releases: HQDispatch["releases"]; processing: ProcessingData; imported: ImportedMovement[];
-  counts?: PhysicalCountHistory[];
+  counts?: PhysicalCountHistory[]; returns?: StockReturnHistory[]; decisions?: ReturnDecisionHistory[];
 }) {
   const branches = new Map(processing.branches.map((branch) => [branch.id, branch.name]));
   const entries: Entry[] = [
+    ...decisions.map((entry): Entry => ({
+      key: `return-check/${entry.id}`, reference: entry.id, kind: "return",
+      title: `Return checked · ${entry.destination}`, branch: entry.branch, at: entry.at,
+      detail: `Checked by ${entry.checker} · Return ${entry.receipt.slice(0, 8).toUpperCase()} · Original release ${entry.release.slice(0, 8).toUpperCase()}`,
+      note: entry.reason, items: [
+        ...(entry.restocked ? [{ name: entry.name, amount: `+${entry.restocked} ${entry.unit} restocked` }] : []),
+        ...(entry.writtenOff ? [{ name: entry.name, amount: `${entry.writtenOff} ${entry.unit} written off` }] : []),
+      ],
+    })),
+    ...returns.map((entry): Entry => ({
+      key: `return/${entry.id}`, reference: entry.id, kind: "return",
+      title: `Returned from ${entry.destination}`, branch: entry.branch, at: entry.at,
+      detail: `Received by ${entry.receiver} · Original release ${entry.release.slice(0, 8).toUpperCase()}`,
+      note: entry.reason, items: entry.items.flatMap((item) => [
+        ...(item.restocked ? [{ name: item.name, amount: `+${item.restocked} ${item.unit} restocked` }] : []),
+        ...(item.held ? [{ name: item.name, amount: `${item.held} ${item.unit} kept out of available stock` }] : []),
+      ]),
+    })),
     ...counts.map((count): Entry => ({
       key: `count/${count.id}`, reference: count.id, kind: "count", title: "Physical count approved",
       branch: count.branch, at: count.at, detail: `Approved by ${count.reviewedBy}`, note: count.reason,
@@ -51,6 +69,7 @@ export function MovementHistory({ root, filters, deliveries, releases, processin
     ...releases.map((entry): Entry => ({
       key: `send/${entry.id}`, reference: entry.id, kind: "send",
       title: `Released to ${entry.destination}`, branch: entry.branch, at: entry.released_at,
+      returnHref: `${root}/inventory/returns/${entry.id}`,
       detail: [entry.dispatcher && `Released by ${entry.dispatcher}`, entry.handoff && `${entry.handoff.mode === "delivery" ? "Delivery" : "Pickup"} · ${entry.handoff.to}`].filter(Boolean).join(" · "),
       items: entry.lines.map((item) => ({ name: item.name, amount: `−${item.display}` })),
     })),
@@ -116,6 +135,7 @@ export function MovementHistory({ root, filters, deliveries, releases, processin
               {entry.key.startsWith("vvs/agui-send/") ? "Copied from live Agui" : "Imported from VVS Staff Station"}
             </p>}
             {entry.detail && <p className="break-words text-sm">{entry.detail}</p>}
+            {entry.returnHref && <Link href={entry.returnHref} className={stationSecondary + " inline-flex items-center"}>Return to HQ</Link>}
             {entry.note && <p className="whitespace-pre-wrap break-words text-sm">{entry.note}</p>}
             <ul className="space-y-1">{entry.items.map((line, index) =>
               <li key={index} className="flex flex-wrap justify-between gap-2"><span>{line.name}</span><strong>{line.amount}</strong></li>)}</ul>

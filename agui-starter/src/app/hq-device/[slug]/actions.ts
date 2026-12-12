@@ -33,13 +33,15 @@ export async function loadPairedDevice(slug: string) {
   if (!session) return null;
   const db = await createServerSupabaseClient();
   const args = { p_slug: slug, p_session: session };
-  const [{ data, error }, { data: tasks, error: taskError }] = await Promise.all([
+  const [{ data, error }, { data: tasks, error: taskError }, { data: returns, error: returnError }] = await Promise.all([
     db.rpc("operations_get_hq_device", args), db.rpc("operations_get_paired_tasks", args),
+    db.rpc("operations_paired_returns", args),
   ]);
   if (error) throw new Error("Could not load Inventory Control Center.");
   // The existing Send station can load while the additive migration is rolling out.
   if (taskError && taskError.code !== "PGRST202") throw new Error("Could not load station tasks.");
-  return data ? { ...data, tasks } : null;
+  if (returnError && returnError.code !== "PGRST202") throw new Error("Could not load stock returns.");
+  return data ? { ...data, tasks, returns } : null;
 }
 
 export async function pairHqDevice(slug: string, _state: { error?: string }, form: FormData): Promise<{ error?: string }> {
@@ -114,4 +116,43 @@ export async function confirmDeviceWork(slug: string, employee: string, pin: str
   if (data.status !== "saved") return { error: deviceMessages[data.status] };
   refreshStation(slug);
   return { revision: data.revision };
+}
+
+export async function findDeviceReleases(slug: string, query: string, release: string | null = null) {
+  const session = (await cookies()).get(cookieName)?.value;
+  if (!session || !slugPattern.test(slug) || (release && !idPattern.test(release))) return null;
+  const db = await createServerSupabaseClient();
+  const { data, error } = await db.rpc("operations_paired_find_releases", {
+    p_slug: slug, p_session: session, p_query: query.trim().slice(0, 80), p_release: release,
+  });
+  if (error) throw new Error("Could not find stock releases.");
+  return data;
+}
+
+type ReturnRequest = { id: string; reason: string } & (
+  | { kind: "return"; release: string; lines: { product: string; restocked: number; held: number }[] }
+  | { kind: "checking"; receipt: string; product: string; restocked: number; writtenOff: number }
+);
+
+export async function saveDeviceReturn(slug: string, employee: string, pin: string, request: ReturnRequest) {
+  const session = (await cookies()).get(cookieName)?.value;
+  if (!session || !slugPattern.test(slug)) return { error: deviceMessages.device };
+  const references = request.kind === "return" ? [request.release] : [request.receipt, request.product];
+  const reason = request.reason.trim();
+  if (![employee, request.id, ...references].every((id) => idPattern.test(id))
+    || !/^[0-9]{6}$/.test(pin) || !reason || reason.length > 240) return { error: "Check the staff member, PIN, and reason." };
+
+  const db = await createServerSupabaseClient();
+  const args = { p_slug: slug, p_session: session, p_employee: employee, p_pin: pin, p_request: request.id, p_reason: reason };
+  const { data, error } = request.kind === "return"
+    ? await db.rpc("operations_paired_record_return", { ...args, p_release: request.release, p_lines: request.lines })
+    : await db.rpc("operations_paired_decide_return", {
+      ...args, p_return: request.receipt, p_product: request.product, p_restocked: request.restocked, p_written_off: request.writtenOff,
+    });
+  if (error?.code === "23505") return { error: "This reference is already in use. Check Movement History before starting again." };
+  if (error && ["22023", "23514", "42501"].includes(error.code)) return { error: error.message };
+  if (error || !data) return { error: "Could not confirm the save. Try again here using the same details.", uncertain: true };
+  if (data.status !== "saved") return { error: deviceMessages[data.status] };
+  refreshStation(slug);
+  return { id: data.id };
 }

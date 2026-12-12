@@ -1,5 +1,31 @@
 // src/lib/db.types.ts
 // NOTE: Hand-maintained subset. Replace with CLI-generated types when available.
+export type StockReturnDetails = {
+  destination: string; branch: string;
+  lines: { product: string; name: string; unit: string; sent: number; remaining: number; display: string; whole: boolean }[];
+};
+export type StockReturnHistory = {
+  id: string; release: string; at: string; branch: string; destination: string; reason: string; receiver: string;
+  items: { name: string; unit: string; restocked: number; held: number }[];
+};
+
+export type StationReturns = {
+  receivers: { id: string; name: string }[];
+  checkers: { id: string; name: string }[];
+  queue: HeldReturn[];
+};
+export type HeldReturn = {
+  receipt: string; release: string; product: string; name: string; unit: string;
+  pending: number; reason: string; at: string; destination: string; whole: boolean;
+};
+export type ReturnRelease = { id: string; destination: string; at: string };
+export type ReturnDecisionHistory = {
+  id: string; receipt: string; release: string; at: string; branch: string; destination: string;
+  checker: string; reason: string; name: string; unit: string; restocked: number; writtenOff: number;
+};
+type PairedReturnAuth = { p_slug: string; p_session: string; p_employee: string; p_pin: string };
+type PairedReturnResult = { status: "device" | "forbidden" | "locked" | "pin" } | { status: "saved"; id: string };
+
 export type PhysicalCountLine = { name: string; unit: string; expected: number; counted: number };
 
 export type PhysicalCountUnit = { code: string; label: string; factor: number; whole: boolean };
@@ -1785,6 +1811,22 @@ export interface Database {
       }[]>;
       start_business_access_invite: FunctionDefinition<{ p_request: string; p_hash: string }, string>;
       finish_business_access_invite: FunctionDefinition<{ p_request: string; p_hash: string; p_sent: boolean }, undefined>;
+      operations_paired_returns: FunctionDefinition<{ p_slug: string; p_session: string }, StationReturns | null>;
+      operations_paired_find_releases: FunctionDefinition<{
+        p_slug: string; p_session: string; p_query: string; p_release: string | null;
+      }, { detail: StockReturnDetails | null } | { releases: ReturnRelease[] } | null>;
+      operations_paired_record_return: FunctionDefinition<PairedReturnAuth & {
+        p_release: string; p_request: string; p_reason: string; p_lines: Json;
+      }, PairedReturnResult>;
+      operations_paired_decide_return: FunctionDefinition<PairedReturnAuth & {
+        p_return: string; p_product: string; p_request: string; p_reason: string; p_restocked: number; p_written_off: number;
+      }, PairedReturnResult>;
+      operations_hq_return_decision_history: FunctionDefinition<{ p_house: string }, ReturnDecisionHistory[]>;
+      operations_hq_return_details: FunctionDefinition<{ p_house: string; p_release: string }, StockReturnDetails | null>;
+      operations_hq_return_history: FunctionDefinition<{ p_house: string }, StockReturnHistory[]>;
+      operations_record_hq_return: FunctionDefinition<{
+        p_house: string; p_release: string; p_request: string; p_reason: string; p_lines: Json;
+      }, string>;
       operations_physical_count_workspace: FunctionDefinition<{ p_house: string; p_branch?: string }, PhysicalCountWorkspace>;
       operations_physical_count_unit_workspace: FunctionDefinition<{ p_house: string; p_branch?: string }, PhysicalCountUnitWorkspace>;
       operations_submit_physical_count_units: FunctionDefinition<{ p_house: string; p_branch: string; p_count: string; p_lines: Json }, string>;
@@ -1807,12 +1849,16 @@ export interface Database {
         }>;
       operations_hq_device_setup: FunctionDefinition<{ p_house: string }, {
         branches: { id: string; name: string }[];
-        people: { id: string; name: string; branch: string; enabled: boolean; send?: boolean; receive?: boolean; process?: boolean }[];
+        people: { id: string; name: string; branch: string; enabled: boolean; send?: boolean; receive?: boolean; process?: boolean; canReturn?: boolean; canCheckReturn?: boolean }[];
         devices: { id: string; name: string; branch: string; paired: boolean; expires: string }[];
       }>;
       operations_create_hq_device: FunctionDefinition<{ p_house: string; p_branch: string; p_label: string }, string>;
       operations_revoke_hq_device: FunctionDefinition<{ p_house: string; p_device: string }, boolean>;
       operations_set_hq_dispatcher_pin: FunctionDefinition<{ p_house: string; p_employee: string; p_pin: string | null }, boolean>;
+      operations_set_hq_operator_tasks_v2: FunctionDefinition<{
+        p_house: string; p_employee: string; p_pin: string | null; p_send: boolean; p_receive: boolean;
+        p_process: boolean; p_return: boolean; p_check_return: boolean;
+      }, boolean>;
       operations_set_hq_operator_tasks: FunctionDefinition<{
         p_house: string; p_employee: string; p_pin: string | null; p_send: boolean; p_receive: boolean; p_process: boolean;
       }, boolean>;

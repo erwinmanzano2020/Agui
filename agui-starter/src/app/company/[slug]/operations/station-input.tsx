@@ -23,7 +23,7 @@ function StationKeyboard({ query, setQuery, onDismiss, entry }: {
   query: string;
   setQuery: (value: string) => void;
   onDismiss: () => void;
-  entry?: { label: string; onSave: (value: string) => void };
+  entry?: { label: string; actionLabel?: string; inputLabel?: string; onSave: (value: string) => void };
 }) {
   const [showNumbers, setShowNumbers] = useState(false);
   const [shift, setShift] = useState(!!entry && !query);
@@ -35,7 +35,7 @@ function StationKeyboard({ query, setQuery, onDismiss, entry }: {
 
   return <StationDialog title={entry?.label ?? "Search products"} onDismiss={onDismiss}>
     <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); if (entry) { if (query.trim()) entry.onSave(query.trim()); } else onDismiss(); }}>
-      <input type={entry ? "text" : "search"} aria-label={entry ? "Name" : "Search product names"} className={stationControl} value={query}
+      <input type={entry ? "text" : "search"} aria-label={entry ? entry.inputLabel ?? "Name" : "Search product names"} className={stationControl} value={query}
         maxLength={entry ? 120 : undefined} autoComplete={entry ? "off" : undefined}
         inputMode="none" data-dialog-initial-focus onChange={(event) => setQuery(event.target.value)} />
       {(showNumbers && entry ? [numbers[0], "-./'", "#+_"] : showNumbers ? numbers : letters).map((row) => <div className="flex gap-1" key={row}>
@@ -49,7 +49,7 @@ function StationKeyboard({ query, setQuery, onDismiss, entry }: {
         <button type="button" className={keyStyle} onClick={() => append(" ")}>Space</button>
         <button type="button" className={stationSecondary} aria-label={entry ? "Delete last character" : "Delete search character"} onClick={() => setQuery(query.slice(0, -1))}>⌫</button>
       </div>
-      <button className={stationPrimary + " w-full"} disabled={!!entry && !query.trim()}>{entry ? "Use name" : "Show results"}</button>
+      <button className={stationPrimary + " w-full"} disabled={!!entry && !query.trim()}>{entry ? entry.actionLabel ?? "Use name" : "Show results"}</button>
     </form>
   </StationDialog>;
 }
@@ -58,9 +58,9 @@ export function StationSearchKeyboard(props: Omit<Parameters<typeof StationKeybo
   return <StationKeyboard {...props} />;
 }
 
-export function StationNameKeyboard({ label, initial, onSave, onDismiss }: {
-  label: string; initial: string; onSave: (value: string) => void; onDismiss: () => void;
+export function StationNameKeyboard({ label, initial, onSave, onDismiss, actionLabel, inputLabel }: {
+  label: string; initial: string; actionLabel?: string; inputLabel?: string; onSave: (value: string) => void; onDismiss: () => void;
 }) {
   const [name, setName] = useState(initial);
-  return <StationKeyboard query={name} setQuery={setName} onDismiss={onDismiss} entry={{ label, onSave }} />;
+  return <StationKeyboard query={name} setQuery={setName} onDismiss={onDismiss} entry={{ label, onSave, actionLabel, inputLabel }} />;
 }

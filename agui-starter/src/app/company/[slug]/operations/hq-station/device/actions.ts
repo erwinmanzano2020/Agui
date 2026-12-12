@@ -30,9 +30,10 @@ export async function saveDeviceSetup(slug: string, _state: DeviceSetupState, fo
   } else if (intent === "tasks") {
     const pin = String(form.get("pin") ?? "").trim() || null;
     if (pin !== null && !/^[0-9]{6}$/.test(pin)) return { error: "Use a six-digit personal PIN." };
-    const result = await db.rpc("operations_set_hq_operator_tasks", {
+    const result = await db.rpc("operations_set_hq_operator_tasks_v2", {
       p_house: house.id, p_employee: target, p_pin: pin,
       p_send: form.has("send"), p_receive: form.has("receive"), p_process: form.has("process"),
+      p_return: form.has("return"), p_check_return: form.has("check-return"),
     });
     if (result.error?.code === "22023") return { error: result.error.message };
     if (result.error || !result.data) return { error: "The owner could not update this employee’s station permissions." };
