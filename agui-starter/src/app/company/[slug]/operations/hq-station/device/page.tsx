@@ -16,8 +16,8 @@ export default async function DeviceSetupPage({ params }: { params: Promise<{ sl
   if (error?.code === "42501") notFound();
   if (error || !data) throw new Error("Could not load HQ device setup.");
   return <main className="mx-auto max-w-4xl space-y-5 p-5">
-    <Link href={root}>HQ Station</Link>
-    <h1 className="text-3xl font-semibold">Shared HQ Station</h1>
+    <Link href={root}>Inventory Control Center</Link>
+    <h1 className="text-3xl font-semibold">Shared Inventory Control Center</h1>
     <DeviceSetup slug={slug} data={data} />
   </main>;
 }

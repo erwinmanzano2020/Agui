@@ -156,3 +156,29 @@ export async function saveDeviceReturn(slug: string, employee: string, pin: stri
   refreshStation(slug);
   return { id: data.id };
 }
+
+export async function loadDeviceStock(slug: string) {
+  if (!slugPattern.test(slug)) return null;
+  const session = (await cookies()).get(cookieName)?.value;
+  if (!session) return null;
+  const db = await createServerSupabaseClient();
+  const scope = { p_slug: slug, p_session: session };
+  const [{ data, error }, forecast] = await Promise.all([
+    db.rpc("operations_get_hq_device", scope),
+    db.rpc("operations_paired_stock_forecast", scope),
+  ]);
+  if (error) throw new Error("Could not load stock.");
+  const branch = data?.branches[0];
+  if (!data || !branch) return null;
+  return { branch: branch.name, products: data.products, balances: data.balances, forecast: forecast.data, checkedAt: new Date().toISOString() };
+}
+
+export async function loadDeviceStockItem(slug: string, product: string) {
+  if (!slugPattern.test(slug) || !idPattern.test(product)) return null;
+  const session = (await cookies()).get(cookieName)?.value;
+  if (!session) return null;
+  const db = await createServerSupabaseClient();
+  const { data, error } = await db.rpc("operations_paired_stock_item", { p_slug: slug, p_session: session, p_product: product });
+  if (error) throw new Error("Could not load stock details.");
+  return data;
+}

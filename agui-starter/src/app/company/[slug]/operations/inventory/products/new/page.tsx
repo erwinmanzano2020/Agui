@@ -20,6 +20,11 @@ export default async function AddProduct({ params, searchParams }: {
   const { data, error } = await supabase.rpc("operations_get_catalog_groups", { p_house: house.id });
   if (error?.code === "42501") notFound();
   if (error || !data) throw new Error("Could not open product setup.");
+  const [templateChoices, summaries] = await Promise.all([
+    supabase.rpc("operations_product_template_choices", { p_house: house.id, p_product: null }),
+    supabase.rpc("operations_planning_groups", { p_house: house.id }),
+  ]);
+  if (templateChoices.error || !templateChoices.data) throw new Error("Could not load processing templates.");
   const groups = data as CatalogGroup[];
 
   return (
@@ -28,7 +33,7 @@ export default async function AddProduct({ params, searchParams }: {
         <p className="text-sm">{house.brand_name || house.name} · Inventory</p>
         <h1 className="text-2xl font-semibold">Add product</h1>
       </header>
-      <ProductForm slug={slug} productId={randomUUID()} inventory={inventory} groups={groups} initialGroup={groups.find((item) => item.id === group)} />
+      <ProductForm slug={slug} productId={randomUUID()} inventory={inventory} groups={groups} templates={templateChoices.data.templates} supplyMethod={templateChoices.data.source} stockSummaries={summaries.data ?? []} initialGroup={groups.find((item) => item.id === group)} />
     </main>
   );
 }

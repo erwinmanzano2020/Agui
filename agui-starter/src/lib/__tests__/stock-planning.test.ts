@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import type { PlanningProduct, PlanningSupply } from "@/lib/db.types";
+import { formatStockQuantity, productUnits } from "@/app/company/[slug]/operations/quantity-format";
+import { projectCoverage, recommendStock } from "@/app/company/[slug]/operations/stock-planning/forecast";
+
+const today = "2026-12-12";
+const product: PlanningProduct = { id: "product", name: "Packs", sku: null, unit: "pack",
+  available: 60, mixed: false, dailyUse: 12, usageDays: 14, supply: [] };
+const delivery = (day: string, quantity: number): PlanningSupply => ({
+  id: day, kind: "delivery", day, label: "Supplier", quantity, unit: "pack", matchesUnit: true,
+});
+
+describe("stock planning coverage", () => {
+  it("uses available stock and flags a shortage before a late arrival", () => {
+    const supply = delivery("2026-12-19", 100);
+    const result = projectCoverage({ ...product, supply: [supply] }, today);
+    assert.equal(result.daysLeft, 5);
+    assert.equal(result.next, supply);
+    assert.equal(result.shortage, 5);
+  });
+
+  it("counts multiple confirmed arrivals in order and flags a small delivery that cannot bridge a gap", () => {
+    const result = projectCoverage({ ...product, supply: [delivery("2026-12-15", 6), delivery("2026-12-19", 50)] }, today);
+    assert.equal(result.shortage, 5.5);
+    assert.equal(projectCoverage({ ...product, supply: [delivery("2026-12-15", 60)] }, today).attention, false);
+  });
+
+  it("excludes overdue commitments and conflicting units from projection", () => {
+    const supply = [delivery("2026-12-11", 100), { ...delivery("2026-12-12", 100), matchesUnit: false }];
+    const result = projectCoverage({ ...product, supply }, today);
+    assert.equal(result.next, null);
+    assert.equal(result.overdue, true);
+    assert.equal(result.unitConflict, true);
+    assert.equal(result.shortage, 5);
+  });
+
+  it("leaves estimates unavailable for missing usage or balance and flags known zero stock", () => {
+    assert.equal(projectCoverage({ ...product, dailyUse: null }, today).daysLeft, null);
+    assert.equal(projectCoverage({ ...product, available: null }, today).outOfStock, false);
+    assert.equal(projectCoverage({ ...product, available: 0, dailyUse: null }, today).attention, true);
+  });
+});
+
+describe("stock recommendations", () => {
+  it("counts usable supply arriving within lead time and keeps a dated shortage visible", () => {
+    const planning = { ...product, available: 3, dailyUse: 2, supply: [
+      delivery("2026-12-14", 2), delivery("2026-12-17", 20),
+      { ...delivery("2026-12-13", 30), matchesUnit: false },
+    ] };
+    assert.deepEqual(recommendStock(planning, today, 3, 1),
+      { minimum: 8, suggested: 3, incoming: 2, expectedBy: "2026-12-15" });
+    assert.equal(projectCoverage(planning, today).shortage, 1.5);
+  });
+
+  it("waits for a usable balance and demand history", () => {
+    assert.equal(recommendStock({ ...product, dailyUse: null }, today, 3, 1), null);
+    assert.equal(recommendStock({ ...product, available: null }, today, 3, 1), null);
+    assert.equal(recommendStock({ ...product, mixed: true }, today, 3, 1), null);
+  });
+});
+
+describe("stock counting units", () => {
+  it("displays compatible egg quantities from largest to smallest", () => {
+    const eggs = { unit: "Pcs", units: [
+      { code: "base", label: "Pcs", factor: 1, whole: true },
+      { code: "tray", label: "Tray", factor: 30, whole: true },
+      { code: "case", label: "Case", factor: 360, whole: true },
+    ] };
+    assert.deepEqual(productUnits(eggs).map(({ code }) => code), ["case", "tray", "base"]);
+    assert.equal(formatStockQuantity(eggs, 512, "pieces"), "1 case · 5 trays · 2 pieces");
+    assert.equal(formatStockQuantity(eggs, 5, "kilograms"), "5 kg");
+  });
+});

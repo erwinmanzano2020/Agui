@@ -5,6 +5,7 @@ import type { Database } from "@/lib/db.types";
 import type { HeldStock, ProcessingData } from "@/lib/operations-processing.types";
 import { loadBusinessBySlug } from "@/lib/workspaces/server";
 import { MovementHistory, type MovementFilters } from "./movement-history";
+import { formatStockQuantity, formatUnitLabel } from "../quantity-format";
 import { stationPrimary, stationSecondary } from "../station-controls";
 import { BusinessMark } from "@/components/ui/business-mark";
 
@@ -40,6 +41,12 @@ export default async function OperationsInventory({ params, searchParams }: {
   }
   const { balances, deliveries } = data as Inventory;
   const held = heldData as HeldStock[];
+  const production = processing.data as ProcessingData;
+  const products = new Map(production.products.map((product) => [product.id, product]));
+  const quantity = (id: string, value: number, unit: string) => {
+    const product = products.get(id);
+    return product ? formatStockQuantity(product, value, unit) : `${amount.format(value)} ${formatUnitLabel(unit, value)}`;
+  };
 
   return (
     <main className="mx-auto max-w-5xl space-y-6 py-6">
@@ -56,6 +63,8 @@ export default async function OperationsInventory({ params, searchParams }: {
             href={`${root}/hq-station`}>Inventory Control Center</Link>
           <Link className={stationSecondary + " inline-flex items-center"}
             href={`${root}/physical-count`}>Physical Count</Link>
+          <Link className={stationSecondary + " inline-flex items-center"}
+            href={`${root}/stock-planning`}>Planning &amp; Intelligence</Link>
           <Link className={stationPrimary + " inline-flex items-center"}
             href={`${root}/staff-station`}>Receive stock</Link>
         </nav>
@@ -80,8 +89,8 @@ export default async function OperationsInventory({ params, searchParams }: {
             {balances.map((item) => (
               <li className="flex flex-wrap items-center justify-between gap-2 py-3"
                 key={`${item.branch_id}/${item.house_item_id}`}>
-                <div className="min-w-0 [overflow-wrap:anywhere]"><p className="font-medium">{item.product_name}</p><p className="text-sm">{item.branch_name}{item.sku ? ` · ${item.sku}` : ""}</p></div>
-                <p className="font-semibold tabular-nums">{amount.format(item.quantity)} {item.unit}</p>
+                <div className="min-w-0 [overflow-wrap:anywhere]"><Link className="font-medium underline decoration-border hover:decoration-current" href={`${root}/stock-planning?branch=${item.branch_id}&item=${item.house_item_id}`}>{item.product_name}</Link><p className="text-sm">{item.branch_name}{item.sku ? ` · ${item.sku}` : ""}</p></div>
+                <p className="font-semibold tabular-nums">{quantity(item.house_item_id, item.quantity, item.unit)}</p>
               </li>
             ))}
           </ul>
@@ -95,12 +104,12 @@ export default async function OperationsInventory({ params, searchParams }: {
             <div><p>{row.product_name}</p><Link className="text-sm underline" href={`${root}/hq-station/processing?batch=${row.batch_id}`}>
               {row.batch_name} · {row.branch_name}
             </Link></div>
-            <p className="font-semibold">{amount.format(row.quantity)} {row.unit}</p>
+            <p className="font-semibold">{quantity(row.product_id, row.quantity, row.unit)}</p>
           </li>)}
         </ul>
       </section>}
       <MovementHistory root={root} filters={filters} deliveries={deliveries} releases={dispatch.data.releases}
-        processing={processing.data as ProcessingData} imported={imported.data ?? []} counts={counts.data ?? []} returns={returns.data ?? []} decisions={decisions.data ?? []} />
+        processing={production} imported={imported.data ?? []} counts={counts.data ?? []} returns={returns.data ?? []} decisions={decisions.data ?? []} />
     </main>
   );
 }

@@ -26,8 +26,15 @@ export async function createTemplate(slug: string, _state: TemplateState, form: 
   const house = await loadBusinessBySlug(slug);
   if (!house) return { error: "Workspace unavailable." };
   const supabase = await createServerSupabaseClient();
-  const { error, data } = await supabase.rpc("operations_create_staged_processing_template", {
-    p_house: house.id, p_name: name, p_output: output, p_materials: materials, p_stages: stages,
+  const materialRule = String(form.get("materialRule") ?? "");
+  const minimum = String(form.get("minimum") ?? "");
+  const duration = String(form.get("duration") ?? "");
+  if ((materialRule && !materials.includes(materialRule)) || (minimum && !/^\d{1,7}(?:\.\d{1,3})?$/.test(minimum))
+    || (duration && (!/^\d{1,2}$/.test(duration) || Number(duration) > 90))) return { error: "Check the template settings." };
+  const { error, data } = await supabase.rpc("operations_create_processing_template_rules", {
+    p_house: house.id, p_name: name, p_output: output, p_materials: materials, p_stages: stages, p_match_material: materialRule || null,
+    p_match_output: form.get("matchOutput") === "on", p_same_brand: form.get("sameBrand") === "on",
+    p_min_output: minimum ? Number(minimum) : null, p_duration: duration ? Number(duration) : null,
   });
   if (error?.code === "23505") return { error: "A template with that name already exists." };
   if (error?.code === "22023" || error?.code === "42501") return { error: error.message };
@@ -63,4 +70,22 @@ export async function saveProcessingOnly(slug: string, product: string, enabled:
   if (error) return { error: "Could not update the product’s dispatch setting." };
   refresh(slug);
   return {};
+}
+
+export async function editTemplateVariant(slug: string, template: string, _state: TemplateState, form: FormData): Promise<TemplateState> {
+  const product = String(form.get("product") ?? "");
+  const role = String(form.get("role") ?? "");
+  if (!uuid.test(product) || !uuid.test(template) || !["material", "output", "remove"].includes(role)) {
+    return { error: "Choose a variant and a role." };
+  }
+  const house = await loadBusinessBySlug(slug);
+  if (!house) return { error: "Workspace unavailable." };
+  const db = await createServerSupabaseClient();
+  const { error } = await db.rpc("operations_edit_template_variant", {
+    p_house: house.id, p_template: template, p_product: product, p_role: role === "remove" ? null : role,
+  });
+  if (error) return { error: error.code === "22023" ? error.message : "Could not save the template link." };
+  refresh(slug);
+  revalidatePath(`/company/${slug}/operations/stock-planning`);
+  return { saved: product };
 }

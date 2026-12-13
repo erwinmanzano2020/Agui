@@ -1,5 +1,7 @@
 "use client";
 
+import type { PlanningGroup } from "@/lib/db.types";
+import type { ProductSupplyMethod, ProductTemplateChoice } from "@/lib/operations-processing.types";
 import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import { cardModes, pickerCardLabel, pickerVariantLabel, resolveCountingUnits, suggestedVariantName, type CountingUnitDraft } from "../../../catalog-guide";
@@ -11,7 +13,8 @@ const card = "space-y-3 rounded-xl border border-border p-4";
 const field = "block min-w-0 space-y-1 text-sm font-medium";
 const optionModes = cardModes.map(({ value, label }) => <option key={value} value={value}>{label}</option>);
 
-export function ProductForm({ slug, productId, inventory, groups, initialGroup, product }: {
+export function ProductForm({ slug, productId, inventory, groups, initialGroup, product, templates, supplyMethod, stockSummaries }: {
+  templates: ProductTemplateChoice[]; supplyMethod: ProductSupplyMethod | null; stockSummaries: PlanningGroup[];
   slug: string; productId: string; inventory: string; groups: CatalogGroup[]; initialGroup?: CatalogGroup;
   product?: PickerSettings;
 }) {
@@ -20,6 +23,7 @@ export function ProductForm({ slug, productId, inventory, groups, initialGroup, 
   const [newGroup, setNewGroup] = useState({
     department: "", category: product?.category ?? "", group: product?.section ?? "",
   });
+  const summaryConfig = stockSummaries.find((item) => item.id === groupId);
   const [variant, setVariant] = useState({
     brand: product?.brand ?? "", form: product?.form ?? "", pack_format: product?.pack_format ?? "",
     pack_size: product?.pack_size ?? "", pack_unit: product?.pack_unit ?? "",
@@ -205,6 +209,40 @@ export function ProductForm({ slug, productId, inventory, groups, initialGroup, 
         }}>Add counting unit</button>}
         <input type="hidden" name="unit_rows" value={JSON.stringify(savedRows)} />
         {rows.length > 0 && unitError && <p className="text-sm">{unitError}</p>}
+      </fieldset>
+      <fieldset className="space-y-2 rounded-xl border border-border p-4">
+        <legend className="px-1 font-medium">Processing templates</legend>
+        <label className="grid gap-1">How do you get this variant?
+          <select name="supply_method" defaultValue={supplyMethod ?? ""} className="rounded-lg border border-border bg-background p-2">
+            <option value="">Choose how you stock it</option><option value="purchased">Purchased</option>
+            <option value="in_house">Made in-house</option><option value="both">Purchased and made in-house</option>
+          </select>
+        </label>
+        <p className="text-sm">Link this variant to an existing process. Changes apply to new batches.</p>
+        {templates.map((template) => {
+          const formName = variant.form.trim().toLowerCase();
+          const rule = groupId === template.materialGroup && formName === template.materialForm ? "Material used"
+            : groupId === template.outputGroup && formName === template.outputForm ? "Output made in-house" : null;
+          return <label key={template.id} className="grid items-center gap-2 sm:grid-cols-2">
+            <span>{template.name}</span>
+            {rule && !template.role ? <span className="text-sm">Included by rule · {rule}</span> :
+              <select name={`template:${template.id}`} defaultValue={template.role ?? ""} disabled={template.fixed}
+                className="w-full rounded-lg border border-border bg-background p-2">
+                <option value="">No link</option><option value="material">Material used</option><option value="output">Output made in-house</option>
+              </select>}
+          </label>;
+        })}
+        {!templates.length && <p className="text-sm">No processing templates yet. <Link className="underline"
+          href={`/company/${slug}/operations/hq-station/processing?view=templates`}>Manage templates</Link></p>}
+      </fieldset>
+      <fieldset className="space-y-2 rounded-xl border border-border p-4">
+        <legend className="px-1 font-medium">Stock summary preview</legend>
+        <p className="font-medium">{groupName || "Product group"} · {stockUnit || "Stock unit"}</p>
+        <p className="text-sm">{summaryConfig?.breakdown === "form" ? variant.form || "Form or size"
+          : summaryConfig?.breakdown === "variant" ? productName || "Variant" : variant.brand || "Brand"}
+          {" · "}{summaryConfig?.substitutes ? "Shared group coverage when units match" : "Days left tracked per variant"}</p>
+        {group && <Link className="inline-flex min-h-10 items-center underline"
+          href={`/company/${slug}/operations/stock-planning?group=${group.id}`}>Stock summary settings for {group.name}</Link>}
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
         <button disabled={pending || groupSave.pending || changedMode} className={stationPrimary}>{pending ? "Saving…" : product ? "Save changes" : "Save product"}</button>

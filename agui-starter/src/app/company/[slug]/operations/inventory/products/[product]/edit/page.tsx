@@ -22,6 +22,11 @@ export default async function EditProduct({ params }: { params: Promise<{ slug: 
   const product = (catalog.data as PickerSettings[]).find((item) => item.id === productId);
   if (!product) notFound();
   if (!product.edit_version) throw new Error("Could not load the current product version.");
+  const [templateChoices, summaries] = await Promise.all([
+    supabase.rpc("operations_product_template_choices", { p_house: house.id, p_product: productId }),
+    supabase.rpc("operations_planning_groups", { p_house: house.id }),
+  ]);
+  if (templateChoices.error || !templateChoices.data) throw new Error("Could not load processing templates.");
   const groups = groupList.data as CatalogGroup[];
 
   return <main className="mx-auto max-w-5xl space-y-5 py-6 font-sans">
@@ -30,7 +35,7 @@ export default async function EditProduct({ params }: { params: Promise<{ slug: 
       <h1 className="text-2xl font-semibold">Edit product</h1>
       <p>{product.name}</p>
     </header>
-    <ProductForm slug={slug} productId={productId} inventory={inventory} groups={groups}
+    <ProductForm slug={slug} productId={productId} inventory={inventory} groups={groups} templates={templateChoices.data.templates} supplyMethod={templateChoices.data.source} stockSummaries={summaries.data ?? []}
       initialGroup={groups.find((item) => item.id === product.group_id)} product={product} />
   </main>;
 }

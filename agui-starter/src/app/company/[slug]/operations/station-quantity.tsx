@@ -6,44 +6,11 @@ import type { PickerProduct } from "./types";
 import { pickerCardLabel, pickerVariantLabel } from "./catalog-guide";
 import styles from "./station-frame.module.css";
 
-type Unit = { code: string; label: string; whole: boolean; factor?: number };
-export type StockLine = { product: PickerProduct; entries: Record<string, string> };
-export type StockAvailability = ReadonlyMap<string, { quantity: number; unit: string }>;
-
-export function productUnits(product: PickerProduct): Unit[] {
-  return product.units.length ? [...product.units].sort((a, b) =>
-    (b.factor ?? 1) - (a.factor ?? 1) || Number(a.label === product.unit) - Number(b.label === product.unit) || a.label.localeCompare(b.label))
-    : [{ code: "base", label: product.unit, whole: false, factor: 1 }];
-}
-
-export function showQuantities({ product, entries }: StockLine) {
-  return productUnits(product).filter((unit) => entries[unit.code])
-    .map((unit) => {
-      const amount = entries[unit.code];
-      const suffix = Number(amount) === 1 ? "" : /^(box)$/i.test(unit.label) ? "es"
-        : /^(case|tray|piece|bag|sack|pack|retail pack)$/i.test(unit.label) ? "s" : "";
-      return `${amount} ${unit.label}${suffix}`;
-    }).join(" + ");
-}
+import { describeAvailable, formatUnitLabel, productUnits, showQuantities, type StockAvailability, type StockLine } from "./quantity-format";
+export { describeAvailable, formatStockQuantity, formatUnitLabel, productUnits, showQuantities } from "./quantity-format";
+export type { StockAvailability, StockLine } from "./quantity-format";
 
 const number = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 3 });
-
-export function describeAvailable(product: PickerProduct, stock: StockAvailability) {
-  const item = stock.get(product.id);
-  if (!item || item.quantity <= 0) return "Out of stock";
-  let remainder = Math.round(item.quantity * 1000);
-  const sizes = productUnits(product).filter((unit) => unit.factor && unit.factor > 1);
-  const quantities: string[] = [];
-  for (const unit of sizes) {
-    const factor = Math.round((unit.factor ?? 1) * 1000);
-    const count = Math.floor(remainder / factor);
-    if (!count) continue;
-    quantities.push(`${number.format(count)} ${unit.label}`);
-    remainder -= count * factor;
-  }
-  if (remainder) quantities.push(`${number.format(remainder / 1000)} ${item.unit}`);
-  return quantities.join(" + ") + " available";
-}
 
 export function StationQuantity({ options, initial, stock, quantityPrompt, amountOnly = false, delivery = false, onAdd, onDismiss }: {
   options: PickerProduct[];
@@ -131,7 +98,7 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
       return;
     }
     if (stock && total - (stock.get(product.id)?.quantity ?? 0) > 0.000001) {
-      setProblem({ message: `${describeAvailable(product, stock)} available at this branch. Enter a smaller quantity.` });
+      setProblem({ message: `${describeAvailable(product, stock)} at this branch. Enter a smaller quantity.` });
       return;
     }
     onAdd({ product, entries: amounts });
@@ -162,7 +129,7 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
         <h3 className="truncate font-semibold">{quantityPrompt ?? (stock ? "How much are you sending?" : "How much did you receive?")}</h3>
         <div className="hq-quantity-fields">{product ? <div className={"grid gap-2 " + (units.length > 1 ? "grid-cols-3" : "")}>
           {visibleUnits.map((unit) => <label key={unit.code} className="min-w-0 space-y-1">
-            <span className="block text-sm font-medium capitalize">{unit.label}</span>
+            <span className="block text-sm font-medium capitalize">{formatUnitLabel(unit.label, 1)}</span>
             <input ref={(field) => { if (field) fields.current.set(unit.code, field); else fields.current.delete(unit.code); }}
               data-dialog-initial-focus={active === unit.code ? "" : undefined}
               className={stationControl + " text-right text-xl tabular-nums" + (active === unit.code ? " ring-2 ring-current" : "")}
@@ -180,7 +147,7 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
                 requestAnimationFrame(() => fields.current.get(code || visibleUnits[0].code)?.focus({ preventScroll: true }));
               }}>
                 <option value="">Choose unit</option>
-                {extraUnits.map((unit) => <option key={unit.code} value={unit.code}>{unit.label}{entries[unit.code] ? ` · ${entries[unit.code]}` : ""}</option>)}
+                {extraUnits.map((unit) => <option key={unit.code} value={unit.code}>{formatUnitLabel(unit.label, 1)}{entries[unit.code] ? ` · ${entries[unit.code]}` : ""}</option>)}
               </select>
             </label>
             {extraUnit && <label className="text-sm font-medium">

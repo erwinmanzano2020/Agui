@@ -16,7 +16,7 @@ export function StationFrame({ home, onHome, title, route, summary, change, chil
   className?: string;
 }) {
   const backClass = stationSecondary + " " + styles.backToStation;
-  const backLabel = <><span aria-hidden="true">←</span> HQ Station</>;
+  const backLabel = <><span aria-hidden="true">←</span> Inventory Control Center</>;
   return <div className={styles.frame + " " + className}>
     <header className={styles.header}>
       {onHome ? <button type="button" onClick={onHome} className={backClass}>{backLabel}</button> :

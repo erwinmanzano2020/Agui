@@ -2,6 +2,7 @@
 
 import { useActionState, useRef, useState } from "react";
 import type { PhysicalCountUnitWorkspace, PhysicalCountWorkspace } from "@/lib/db.types";
+import { formatStockQuantity, formatUnitLabel } from "../quantity-format";
 import { stationControl, stationPrimary, stationSecondary } from "../station-controls";
 import { reviewPhysicalCount, submitPhysicalCount } from "./actions";
 
@@ -53,11 +54,11 @@ export function PhysicalCountForm({ slug, branch, request, products }: {
           <div className="min-w-0 flex-1 break-words">
             {product.mixed ? <p className="font-semibold">{product.name}</p> :
               <button type="button" className="text-left font-semibold hover:underline" onClick={() => firstFields.current.get(product.id)?.focus()}>{product.name}</button>}
-            <p className="text-sm text-muted-foreground">{product.mixed ? "Stock units need review" : `On hand ${number.format(product.expected)} ${product.unit}`}</p>
+            <p className="text-sm text-muted-foreground">{product.mixed ? "Stock units need review" : `On hand ${formatStockQuantity(product, product.expected, product.unit)}`}</p>
           </div>
           {!product.mixed && <div className="flex flex-wrap gap-2" role="group" aria-label={`Count ${product.name}`}>
             {product.units.map((unit, index) => <label key={unit.code} className="w-24 text-sm font-medium">
-              {unit.label}
+              {formatUnitLabel(unit.label, 1)}
               <input aria-label={`Counted ${product.name} in ${unit.label}`} className={stationControl}
                 ref={index === 0 ? (input) => {
                   if (input) firstFields.current.set(product.id, input);
