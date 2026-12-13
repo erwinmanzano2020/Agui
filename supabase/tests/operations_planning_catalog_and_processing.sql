@@ -126,8 +126,10 @@ begin
   exception when invalid_parameter_value then
     if sqlerrm not like 'Choose an output with the same brand%' then raise; end if;
   end;
-  perform public.operations_change_processing_work(h,brand_batch,gen_random_uuid(),hq,brand_template,'',3,'ready',
-    jsonb_build_array(jsonb_build_object('product',raw,'entries','{"base":"1"}'::jsonb)),
+  perform public.operations_change_processing_work(h,brand_batch,gen_random_uuid(),hq,brand_template,'',3,'progress',
+    jsonb_build_array(jsonb_build_object('product',raw,'entries','{"base":"1"}'::jsonb)),'[]',
+    '[{"name":"Local test processor"}]'::jsonb,'Prep','');
+  perform public.operations_change_processing_work(h,brand_batch,gen_random_uuid(),hq,brand_template,'',4,'ready','[]',
     jsonb_build_array(jsonb_build_object('product',linked_output,'entries','{"base":"1"}'::jsonb)),
     '[{"name":"Local test processor"}]'::jsonb,'Prep','');
 
