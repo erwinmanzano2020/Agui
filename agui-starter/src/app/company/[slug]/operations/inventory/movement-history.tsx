@@ -57,7 +57,7 @@ export function MovementHistory({ slug, root, filters, deliveries, releases, pro
     })),
     ...imported.map((entry): Entry => ({
       ...entry, key: `vvs/${entry.key}`, detail: entry.detail ?? undefined, imported: true,
-      businessDate: entry.key.startsWith("agui-send/") ? undefined : entry.businessDate,
+      businessDate: entry.key.startsWith("agui-") ? undefined : entry.businessDate,
     })),
     ...deliveries.map((entry): Entry => ({
       key: `receive/${entry.legacy}/${entry.id}`, reference: entry.id, kind: "receive",
@@ -133,7 +133,7 @@ export function MovementHistory({ slug, root, filters, deliveries, releases, pro
           </summary>
           <div className="space-y-2 px-1 py-2">
             {entry.imported && <p className="text-sm text-muted-foreground">
-              {entry.key.startsWith("vvs/agui-send/") ? "Copied from live Agui" : "Imported from VVS Staff Station"}
+              {entry.key.startsWith("vvs/agui-") ? "Copied from live Agui" : "Imported from VVS Staff Station"}
             </p>}
             {entry.detail && <p className="break-words text-sm">{entry.detail}</p>}
             {entry.returnHref && <div className="flex flex-wrap gap-2">

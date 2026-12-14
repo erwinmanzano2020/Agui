@@ -4,7 +4,7 @@ import { formatUnitLabel } from "./quantity-format";
 export const cardModes: { value: CardMode; label: string }[] = [
   { value: "item", label: "Product group" },
   { value: "brand", label: "Brand" },
-  { value: "form", label: "Form, variety or grade" },
+  { value: "form", label: "Form / Size" },
   { value: "pack", label: "Pack size / Loose" },
 ];
 
@@ -32,9 +32,16 @@ export function stockVariantLabel(item: VariantLabels & Pick<PickerProduct, "uni
     || (descriptive(item.caption) ? item.caption : null) || (item.name !== item.section ? item.name : "—");
 }
 
+export function formSizeLabel(variant: VariantLabels) {
+  const form = variant.form?.trim();
+  const size = variant.pack_size && variant.pack_unit ? packSizeLabel(variant)
+    : variant.pack_format?.trim().toLowerCase() === "loose" ? "Loose" : "";
+  return [...new Set([form, size].filter(Boolean))].join(" · ") || "Standard";
+}
+
 export function pickerCardLabel(mode: CardMode, group: string, variant: VariantLabels) {
   if (mode === "brand") return variant.brand || "No brand";
-  if (mode === "form") return variant.form || "Standard";
+  if (mode === "form") return formSizeLabel(variant);
   if (mode === "pack") return packSizeLabel(variant);
   return group;
 }
@@ -50,8 +57,8 @@ export function pickerVariantLabel(mode: CardMode, variant: VariantLabels & { na
   const details = [
     mode !== "brand" && variant.brand,
     mode !== "form" && variant.form,
-    mode !== "pack" && (variant.pack_format || variant.pack_size) && packSizeLabel(variant),
-    mode === "pack" && variant.pack_size && variant.pack_format,
+    mode !== "pack" && mode !== "form" && (variant.pack_format || variant.pack_size) && packSizeLabel(variant),
+    (mode === "form" || (mode === "pack" && variant.pack_size)) && variant.pack_format,
   ].filter(Boolean);
   return details.join(" · ") || variant.name;
 }

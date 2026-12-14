@@ -4,7 +4,7 @@ import type { PlanningGroup } from "@/lib/db.types";
 import type { ProductSupplyMethod, ProductTemplateChoice } from "@/lib/operations-processing.types";
 import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
-import { cardModes, pickerCardLabel, pickerVariantLabel, resolveCountingUnits, suggestedVariantName, type CountingUnitDraft } from "../../../catalog-guide";
+import { cardModes, formSizeLabel, pickerCardLabel, pickerVariantLabel, resolveCountingUnits, suggestedVariantName, type CountingUnitDraft } from "../../../catalog-guide";
 import { stationControl, stationPrimary, stationSecondary } from "../../../station-dialog";
 import type { CardMode, CatalogGroup, PickerSettings } from "../../../types";
 import { saveProduct, updateProductGroup } from "./actions";
@@ -115,13 +115,13 @@ export function ProductForm({ slug, productId, inventory, groups, initialGroup, 
             </label>
           </div>
         </>}
-        <label className={field}>Show on picker cards
+        <label className={field}>Group the stock picker by
           <select name="card_by" className={stationControl} value={mode} onChange={(event) => {
             setMode(event.target.value as CardMode);
             setGroupSave({ pending: false, message: "", error: false });
           }}>{optionModes}</select>
         </label>
-        <p className="text-sm">Use the first detail staff look for, like pack size for rice or brand for hotdogs. This setting applies to the whole group.</p>
+        <p className="text-sm">Form / Size uses the same labels as ICC View Stock. This setting applies to the whole product group.</p>
         {changedMode && <button type="button" className={stationSecondary} onClick={saveGroupMode}>Save group setting</button>}
         {groupSave.message && <p role={groupSave.error ? "alert" : "status"} className="text-sm">{groupSave.message}</p>}
       </fieldset>
@@ -238,9 +238,8 @@ export function ProductForm({ slug, productId, inventory, groups, initialGroup, 
       <fieldset className="space-y-2 rounded-xl border border-border p-4">
         <legend className="px-1 font-medium">Stock summary preview</legend>
         <p className="font-medium">{groupName || "Product group"} · {stockUnit || "Stock unit"}</p>
-        <p className="text-sm">{summaryConfig?.breakdown === "form" ? variant.form || "Form or size"
-          : summaryConfig?.breakdown === "variant" ? productName || "Variant" : variant.brand || "Brand"}
-          {" · "}{summaryConfig?.substitutes ? "Shared group coverage when units match" : "Days left tracked per variant"}</p>
+        <p className="text-sm">ICC View Stock · {formSizeLabel(variant)} · {variant.brand.trim() || "No brand"}</p>
+        <p className="text-sm">{summaryConfig?.substitutes ? "Planning can show shared coverage when units match." : "Days Left is tracked per variant."}</p>
         {group && <Link className="inline-flex min-h-10 items-center underline"
           href={`/company/${slug}/operations/stock-planning?group=${group.id}`}>Stock summary settings for {group.name}</Link>}
       </fieldset>

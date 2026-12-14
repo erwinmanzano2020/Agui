@@ -10,6 +10,7 @@ import type { CardMode } from "../../../types";
 export type ProductFormState = { error?: string };
 
 function refreshCatalog(slug: string) {
+  revalidatePath("/hq-device/" + slug);
   const root = `/company/${slug}/operations`;
   for (const path of ["inventory", "inventory/products", "inventory/products/new", "inventory/picker-settings", "staff-station", "hq-station/send", "hq-station/processing", "stock-planning"]) {
     revalidatePath(`${root}/${path}`);
