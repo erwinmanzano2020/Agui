@@ -203,19 +203,27 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
     }
   }
 
+  function stockUnknown(item: PickerProduct) {
+    return forecast?.products[item.id]?.available === null && !balances.has(item.id);
+  }
+
   function itemStockLabel(item: PickerProduct) {
     const outlook = forecast?.products[item.id];
-    if (outlook?.available === null && !balances.has(item.id)) return "Stock unknown";
+    if (stockUnknown(item)) return "Stock unknown";
     if (!outlook?.mixed && outlook?.available != null && outlook.available <= 0) return "Out of stock";
     return stockLabel(item, balances.get(item.id) ?? []);
   }
 
-  function itemRow(item: PickerProduct, startOfGroup: boolean, groupCell?: ReactNode) {
+  function itemRow(item: PickerProduct, startOfGroup: boolean, groupCell: ReactNode, brandCell: ReactNode) {
     const outlook = forecast?.products[item.id];
     const available = itemStockLabel(item);
     const pack = item.pack_format || item.pack_size ? packSizeLabel(item) : "";
-    const formAndSize = [...new Set([item.form, pack].filter(Boolean))].join(" · ")
-      || item.caption || (item.name !== item.section ? item.name : "—");
+    const hasQuantity = !stockUnknown(item) && available !== "Out of stock";
+    const unit = formatUnitLabel(item.unit, 1).trim().toLowerCase();
+    const descriptive = (label: string | null | undefined) =>
+      label && (!hasQuantity || formatUnitLabel(label, 1).trim().toLowerCase() !== unit);
+    const formAndSize = [...new Set([item.form, descriptive(pack) ? pack : ""].filter(Boolean))].join(" · ")
+      || (descriptive(item.caption) ? item.caption : null) || (item.name !== item.section ? item.name : "—");
     const days = itemCoverage(outlook);
     const shortage = outlook?.shortOn && available !== "Out of stock"
       ? "May run out " + (outlook.shortOn === forecast?.today ? "today" : forecastDate.format(new Date(outlook.shortOn)))
@@ -228,8 +236,8 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
 
     return <tr key={item.id} className="group/variant h-16 cursor-pointer" onClick={() => setSelected(item)}>
       {groupCell}
-      <td className={cell + " border-r border-border/60 text-base wrap-anywhere"}>{item.brand || "—"}</td>
-      <td className={cell + " border-r border-border/60 text-base wrap-anywhere"}>
+      {brandCell}
+      <td className={cell + " border-r border-border/60 text-base wrap-anywhere lg:text-lg"}>
         <button id={"stock-row-" + item.id} type="button"
           aria-label={["View details for " + item.name, available, days].join(", ")}
           className="block min-h-12 w-full rounded-sm text-left leading-snug wrap-anywhere focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
@@ -318,8 +326,8 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
             <table className="w-full min-w-[50rem] table-fixed border-separate border-spacing-0 text-left">
               <caption className="sr-only">Available stock and estimated days left by product variant</caption>
               <colgroup>
-                <col className="w-[24%]" /><col className="w-[17%]" /><col className="w-[23%]" />
-                <col className="w-[19%]" /><col className="w-[17%]" />
+                <col className="w-[20%]" /><col className="w-[16%]" /><col className="w-[26%]" />
+                <col className="w-[20%]" /><col className="w-[18%]" />
               </colgroup>
               <thead className="sticky top-0 z-10 bg-[var(--hq-soft)] text-base font-semibold lg:text-lg">
                 <tr className="h-[var(--stock-header-height)]">
@@ -331,9 +339,19 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
                 const allMembers = productsByGroup.get(key) ?? members;
                 const qualifier = duplicateTitles.has(title)
                   ? [allMembers[0].department, allMembers[0].category].filter(Boolean).join(" / ") : "";
-                const groupStock = members.length > 1 && members.length === allMembers.length
-                  && summary?.totalState === "known" && summary.available != null
+                const fullGroup = allMembers.length > 1 && members.length === allMembers.length;
+                const groupStock = fullGroup && summary?.totalState === "known" && summary.available != null
                   ? groupStockLabel(allMembers, summary.available, summary.unit) : "";
+                const unknownCount = fullGroup && !groupStock
+                  ? allMembers.filter(stockUnknown).length : 0;
+                const missingStock = unknownCount === 1 ? "1 variant needs checking" : unknownCount + " variants need checking";
+                const brands = new Map<string, PickerProduct[]>();
+                for (const item of members) {
+                  const brandKey = item.brand?.trim().toLowerCase() ?? "";
+                  const variants = brands.get(brandKey) ?? [];
+                  variants.push(item);
+                  brands.set(brandKey, variants);
+                }
                 const groupCell = <th scope="rowgroup" rowSpan={members.length}
                   onClick={(event) => event.stopPropagation()}
                   className={"cursor-default border-r border-b border-border/70 p-0 text-left align-top" +
@@ -342,10 +360,30 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
                     <span className="block text-base font-bold leading-snug lg:text-lg">{title}</span>
                     {qualifier && <span className="mt-0.5 block text-sm font-medium text-muted-foreground">{qualifier}</span>}
                     {groupStock && <span className="mt-0.5 block text-sm font-medium text-muted-foreground">{groupStock} total</span>}
+                    {unknownCount > 0 && <span className="mt-0.5 block text-sm font-medium text-muted-foreground">
+                      {summary?.totalState === "unknown" && "Total pending · "}{missingStock}
+                    </span>}
                   </div>
                 </th>;
                 return <tbody key={key} className={groupIndex % 2 === 0 ? "bg-card" : "bg-muted/35"}>
-                  {members.map((item, index) => itemRow(item, index === 0 && groupIndex > 0, index === 0 ? groupCell : undefined))}
+                  {[...brands.values()].flatMap((variants, brandIndex) => {
+                    const firstInGroup = brandIndex === 0;
+                    const brand = variants[0].brand?.trim();
+                    const brandCell = <td rowSpan={variants.length}
+                      onClick={(event) => { if (variants.length > 1) event.stopPropagation(); }}
+                      className={"border-r border-b border-border/60 p-0 align-top"
+                        + (variants.length > 1 ? " cursor-default" : " group-hover/variant:bg-[var(--hq-soft)] group-focus-within/variant:bg-[var(--hq-soft)]")
+                        + (firstInGroup && groupIndex > 0 ? " border-t-2 border-t-border" : "")}>
+                      <div className={"sticky top-[var(--stock-header-height)] px-4 py-3 text-base leading-snug wrap-anywhere lg:px-5 lg:text-lg"
+                        + (!brand ? " text-muted-foreground" : variants.length > 1 ? " font-semibold" : "")}>
+                        {brand || "No brand"}
+                      </div>
+                    </td>;
+                    return variants.map((item, index) => itemRow(item,
+                      firstInGroup && index === 0 && groupIndex > 0,
+                      firstInGroup && index === 0 ? groupCell : null,
+                      index === 0 ? brandCell : null));
+                  })}
                 </tbody>;
               })}
               {!sections.length && <tbody><tr><td colSpan={5} className="p-5">
