@@ -47,9 +47,12 @@ export async function saveProduct(
   if (!house) return { error: "Workspace unavailable." };
   const supabase = await createServerSupabaseClient();
   const args = { p_house: house.id, p_info: { ...info, name, supply_method: String(form.get("supply_method") ?? "") }, p_whole: whole, p_units: resolved.units };
-  const links = Object.fromEntries([...form.entries()]
-    .filter(([key, value]) => key.startsWith("template:") && (value === "material" || value === "output"))
-    .map(([key, value]) => [key.slice("template:".length), String(value)]));
+  const links: Record<string, "material" | "output"> = {};
+  form.forEach((value, key) => {
+    if (key.startsWith("template:") && (value === "material" || value === "output")) {
+      links[key.slice("template:".length)] = value;
+    }
+  });
   const { data, error } = await supabase.rpc("operations_save_catalog_with_templates", {
     ...args, p_product: productId, p_version: version, p_links: links,
   });
