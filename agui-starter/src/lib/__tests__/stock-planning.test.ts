@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type { PlanningProduct, PlanningSupply } from "@/lib/db.types";
+import { stockVariantLabel } from "@/app/company/[slug]/operations/catalog-guide";
 import { formatStockQuantity, productUnits } from "@/app/company/[slug]/operations/quantity-format";
 import { projectCoverage, recommendStock } from "@/app/company/[slug]/operations/stock-planning/forecast";
 
@@ -71,5 +72,20 @@ describe("stock counting units", () => {
     assert.deepEqual(productUnits(eggs).map(({ code }) => code), ["case", "tray", "base"]);
     assert.equal(formatStockQuantity(eggs, 512, "pieces"), "1 case · 5 trays · 2 pieces");
     assert.equal(formatStockQuantity(eggs, 5, "kilograms"), "5 kg");
+  });
+});
+
+describe("stock viewer variant labels", () => {
+  const variant = { unit: "Bottle", name: "Juice", section: "Juice", caption: null, pack_size: 1, pack_unit: "L" };
+
+  it("distinguishes different packages with the same form and size", () => {
+    assert.equal(stockVariantLabel({ ...variant, pack_format: "Bottle" }, true), "1 L · Bottle");
+    assert.equal(stockVariantLabel({ ...variant, pack_format: "Pouch" }, true), "1 L · Pouch");
+  });
+
+  it("omits a generic pack label when the balance already says it", () => {
+    const meat = { unit: "Box", name: "Belly", section: "Belly", caption: null, form: "Buo", pack_format: "Box" };
+    assert.equal(stockVariantLabel(meat, true), "Buo");
+    assert.equal(stockVariantLabel(meat, false), "Buo · Box");
   });
 });

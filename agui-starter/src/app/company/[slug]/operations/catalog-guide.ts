@@ -1,4 +1,5 @@
-import type { CardMode } from "./types";
+import type { CardMode, PickerProduct } from "./types";
+import { formatUnitLabel } from "./quantity-format";
 
 export const cardModes: { value: CardMode; label: string }[] = [
   { value: "item", label: "Product group" },
@@ -18,6 +19,17 @@ type VariantLabels = {
 export function packSizeLabel(variant: VariantLabels) {
   if (variant.pack_size && variant.pack_unit) return `${variant.pack_size} ${variant.pack_unit}`;
   return variant.pack_format || "No fixed pack size";
+}
+
+export function stockVariantLabel(item: VariantLabels & Pick<PickerProduct, "unit" | "name" | "section" | "caption">, hasQuantity: boolean) {
+  const unit = formatUnitLabel(item.unit, 1).trim().toLowerCase();
+  const descriptive = (label: string | null | undefined) =>
+    label && (!hasQuantity || formatUnitLabel(label, 1).trim().toLowerCase() !== unit);
+  const hasSize = Boolean(item.pack_size && item.pack_unit);
+  const size = hasSize ? packSizeLabel(item) : "";
+  const pack = hasSize || descriptive(item.pack_format) ? item.pack_format : "";
+  return [...new Set([item.form, size, pack].filter(Boolean))].join(" · ")
+    || (descriptive(item.caption) ? item.caption : null) || (item.name !== item.section ? item.name : "—");
 }
 
 export function pickerCardLabel(mode: CardMode, group: string, variant: VariantLabels) {

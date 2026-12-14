@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { packSizeLabel, pickerCardLabel } from "@/app/company/[slug]/operations/catalog-guide";
+import { pickerCardLabel, stockVariantLabel } from "@/app/company/[slug]/operations/catalog-guide";
 import { collectPickerSections, isRiceGroup, orderedPickerSections, pinLimit, readPickerPins, riceHeadingSize, riceSize } from "@/app/company/[slug]/operations/picker-display";
 import { StationDialog, stationControl, stationPrimary, stationSecondary } from "@/app/company/[slug]/operations/station-dialog";
 import { StationSearchKeyboard, useStationScreen } from "@/app/company/[slug]/operations/station-input";
@@ -217,13 +217,7 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
   function itemRow(item: PickerProduct, startOfGroup: boolean, groupCell: ReactNode, brandCell: ReactNode) {
     const outlook = forecast?.products[item.id];
     const available = itemStockLabel(item);
-    const pack = item.pack_format || item.pack_size ? packSizeLabel(item) : "";
-    const hasQuantity = !stockUnknown(item) && available !== "Out of stock";
-    const unit = formatUnitLabel(item.unit, 1).trim().toLowerCase();
-    const descriptive = (label: string | null | undefined) =>
-      label && (!hasQuantity || formatUnitLabel(label, 1).trim().toLowerCase() !== unit);
-    const formAndSize = [...new Set([item.form, descriptive(pack) ? pack : ""].filter(Boolean))].join(" · ")
-      || (descriptive(item.caption) ? item.caption : null) || (item.name !== item.section ? item.name : "—");
+    const formAndSize = stockVariantLabel(item, !stockUnknown(item) && available !== "Out of stock");
     const days = itemCoverage(outlook);
     const shortage = outlook?.shortOn && available !== "Out of stock"
       ? "May run out " + (outlook.shortOn === forecast?.today ? "today" : forecastDate.format(new Date(outlook.shortOn)))
