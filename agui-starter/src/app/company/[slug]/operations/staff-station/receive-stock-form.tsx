@@ -246,11 +246,16 @@ export default function ReceiveStockForm({ slug, branches, products, canManage, 
   </section>;
 
   return <StationReceipt heading={heading} title="Stock received" reference={deliveryId} home={home} onHome={device?.onHome}
-    next={<button type="button" className={stationSecondary} onClick={() => {
+    next={<>
+      {!device && canManage && draft && <Link className={stationSecondary + " inline-flex items-center"}
+        href={`/company/${slug}/operations/stock-planning?branch=${draft.branch}&receipt=${deliveryId}`}>
+        Match to confirmed delivery
+      </Link>}
+      <button type="button" className={stationSecondary} onClick={() => {
       setLines([]); setDraft(null); setDeliveryId(""); setDetails(emptyReceivingDetails); setOptions(null); setQuery("");
       setDetailsProblem(null); setBranch(branches.length === 1 ? branches[0].id : ""); setEmployee(""); setPin("");
       setConfigured(false); setSetup(true); setStep("entry");
-    }}>New delivery</button>}>
+    }}>New delivery</button></>}>
       <p className="font-semibold">{selectedBranch?.name}</p>
       {draft && <div className="space-y-1">
         <p>{describeReceivingDetails(draft.details)}</p>

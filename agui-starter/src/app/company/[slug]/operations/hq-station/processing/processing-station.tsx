@@ -2,12 +2,13 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import type { ScheduledProcessing } from "@/lib/operations-processing.types";
 import type { ProcessingData, WorkAction, WorkBatch, WorkRequest } from "@/lib/operations-processing.types";
 import type { PickerProduct } from "../../types";
 import { StationDialog, stationControl, stationPrimary, stationSecondary } from "../../station-dialog";
 import { productUnits, showQuantities, type StockLine } from "../../station-quantity";
 import { BatchPicker, BatchRows } from "./batch-entries";
-import { TemplateForm } from "./template-form";
+import { TemplateForm, TemplateVariants } from "./template-form";
 import { saveWork } from "./actions";
 import { StationReceipt, StationReviewLines } from "../../station-summary";
 import { confirmDeviceWork } from "@/app/hq-device/[slug]/actions";
@@ -26,7 +27,7 @@ const activity: Record<WorkAction, string> = {
 const lineLabels = { hold: "Set aside", return: "Returned", ready: "Made" };
 type View = "new" | "ongoing" | "history" | "templates";
 type Side = "materials" | "outputs" | "returns";
-type Draft = { id: string; template: string | null; branch: string; name: string; revision: number };
+type Draft = { schedule?: ScheduledProcessing; id: string; template: string | null; branch: string; name: string; revision: number };
 
 function WorkHistory({ batch }: { batch: WorkBatch }) {
   return <ol className="divide-y divide-border">
@@ -81,7 +82,10 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
   });
   const [materials, setMaterials] = useState<StockLine[]>([]);
   const [outputs, setOutputs] = useState<StockLine[]>(() => {
-    const output = data.templates.find((item) => item.id === draft?.template)?.output;
+    const saved = data.work.find((item) => item.id === draft?.id);
+    const template = data.templates.find((item) => item.id === draft?.template);
+    const options = saved?.allowedOutputs ?? template?.outputs ?? (template ? [template.output] : []);
+    const output = options.length === 1 ? options[0] : undefined;
     const product = output && data.products.find((item) => item.id === output);
     return product ? [{ product, entries: {} }] : [];
   });
@@ -110,6 +114,9 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
   const branchNames = new Map(data.branches.map((item) => [item.id, item.name]));
   const template = data.templates.find((item) => item.id === draft?.template);
   const batch = data.work.find((item) => item.id === draft?.id);
+  const allowedOutputs = (batch?.template ? batch.allowedOutputs : undefined)
+    ?? template?.outputs ?? (template ? [template.output] : undefined);
+  const allowedMaterials = (batch?.template ? batch.allowedMaterials : undefined) ?? template?.materials;
   const ongoing = data.work.filter((item) => item.status === "open");
   const hasReady = Boolean(batch?.events.some((event) => event.lines.some((line) => line.kind === "ready")));
   const held = new Map(batch?.held.map((line) => [line.product, { quantity: line.quantity, unit: line.unit }]) ?? []);
@@ -140,13 +147,14 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
     attempt.current = null;
   }
 
-  function start(id: string | null) {
+  function start(id: string | null, schedule?: ScheduledProcessing) {
     const chosen = data.templates.find((item) => item.id === id);
-    const finished = chosen && products.get(chosen.output);
+    const finished = schedule ? products.get(schedule.product)
+      : chosen && (chosen.outputs?.length ?? 1) === 1 ? products.get(chosen.output) : undefined;
     const onlyMaterial = chosen?.materials.length === 1 ? products.get(chosen.materials[0]) : undefined;
     clearDraft();
     setNotice("");
-    setDraft({ id: crypto.randomUUID(), template: id, branch: defaultBranch, name: chosen?.name ?? "Custom processing", revision: 0 });
+    setDraft({ id: schedule?.id ?? crypto.randomUUID(), schedule, template: id, branch: schedule?.branch ?? defaultBranch, name: chosen?.name ?? "Custom processing", revision: 0 });
     setMaterials(onlyMaterial ? [{ product: onlyMaterial, entries: {} }] : []);
     setOutputs(finished ? [{ product: finished, entries: {} }] : []);
   }
@@ -156,7 +164,9 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
     setNotice("");
     setDraft(toDraft(current));
     setStage(current.events.at(-1)?.stage ?? "");
-    const finished = current.template && products.get(data.templates.find((item) => item.id === current.template)?.output ?? "");
+    const savedTemplate = data.templates.find((item) => item.id === current.template);
+    const choices = current.allowedOutputs ?? savedTemplate?.outputs ?? (savedTemplate ? [savedTemplate.output] : []);
+    const finished = choices.length === 1 ? products.get(choices[0]) : undefined;
     if (finished) setOutputs([{ product: finished, entries: {} }]);
   }
 
@@ -306,7 +316,7 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
           else leaveDraft(true);
         }
         if (review.p_action === "ready") {
-          const finished = template && products.get(template.output);
+          const finished = allowedOutputs?.length === 1 ? products.get(allowedOutputs[0]) : undefined;
           setOutputs(finished ? [{ product: finished, entries: {} }] : []);
         }
         if (review.p_action === "return") {
@@ -335,9 +345,10 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
     setReturning(true);
   }
 
-  const candidates = picker === "outputs" ? data.products.filter((item) => !materials.some((row) => row.product.id === item.id))
+  const candidates = picker === "outputs" ? data.products.filter((item) => !materials.some((row) => row.product.id === item.id)
+    && (!allowedOutputs || allowedOutputs.includes(item.id)))
     : data.products.filter((item) => !outputs.some((row) => row.product.id === item.id)
-      && (!template || template.materials.includes(item.id)));
+      && (!allowedMaterials || allowedMaterials.includes(item.id)));
   const readyTotal = new Map<string, { name: string; unit: string; quantity: number }>();
   for (const event of batch?.events ?? []) for (const line of event.lines) {
     if (line.kind !== "ready") continue;
@@ -373,7 +384,18 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
         </nav>
       </header>
       {view === "new" && <section className="space-y-3">
-        <h2 className="text-xl font-semibold">What are you making?</h2>
+        {!!data.scheduled?.length && <div className="space-y-2">
+          <h2 className="text-xl font-semibold">Scheduled batches</h2>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {data.scheduled.map((schedule) => <button type="button" className={card} key={schedule.id}
+              onClick={() => start(schedule.template, schedule)}>
+              <strong>{products.get(schedule.product)?.name}</strong>
+              <span className="block">{branchNames.get(schedule.branch)} · {schedule.quantity} {schedule.unit}</span>
+              <span className="block text-sm">Start {schedule.start} · Ready {schedule.ready}</span>
+            </button>)}
+          </div>
+        </div>}
+        <h2 className="text-xl font-semibold">Start a new batch</h2>
         {!data.branches.length ? <p>Ask a manager to assign a branch before starting a batch.</p> :
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {data.templates.map((item) => {
@@ -383,11 +405,12 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
                 return material ? [material.name] : [];
               });
               const ready = Boolean(product && materialNames.length);
+              const outputCount = item.outputs?.length ?? 1;
               return <button type="button" className={`${card} disabled:opacity-50`} disabled={!ready}
                 key={item.id} onClick={() => start(item.id)}>
                 <span className="block text-lg font-semibold">{item.name}</span>
                 <span className="block text-sm text-muted-foreground">{ready
-                  ? `${materialNames.slice(0, 2).join(" + ")}${materialNames.length > 2 ? " + more" : ""} → ${product?.name}`
+                  ? `${materialNames.slice(0, 2).join(" + ")}${materialNames.length > 2 ? " + more" : ""} → ${outputCount > 1 ? `${outputCount} output choices` : product?.name}`
                   : "Template items unavailable"}</span>
               </button>;
             })}
@@ -409,7 +432,10 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
           </button>)}
         </div> : <p>No batches in progress.</p>}
       </section>}
-      {view === "templates" && data.can_manage && <TemplateForm slug={slug} products={data.products} />}
+      {view === "templates" && data.can_manage && <section className="space-y-2">
+        <TemplateForm slug={slug} products={data.products} />
+        {data.templates.map((item) => <TemplateVariants key={item.id} slug={slug} template={item} products={data.products} />)}
+      </section>}
       {view === "history" && <section className={panel}>
         <h2 className="text-xl font-semibold">Processing history</h2>
         {data.work.every((item) => item.status === "open") && !data.history.length && <p>No closed batches yet.</p>}
@@ -435,7 +461,7 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
         </div>
         <button type="button" className={stationSecondary} disabled={pending} onClick={requestExit}>Change process</button>
       </header>
-      {!draft.revision && (!draft.template || data.branches.length > 1) && <div className="flex flex-wrap items-end gap-3">
+      {!draft.revision && !draft.schedule && (!draft.template || data.branches.length > 1) && <div className="flex flex-wrap items-end gap-3">
         {!draft.template && !draft.revision && <label className="text-sm font-medium">Batch name
           <input className={stationControl} maxLength={100} value={draft.name}
             onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
@@ -481,13 +507,10 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
           onPick={() => setPicker("materials")} addLabel="+ Add material"
           onChange={(line) => change("materials", line)}
           onRemove={(id) => setMaterials((rows) => rows.filter((row) => row.product.id !== id))} />
-        <BatchRows id={ids.outputs} title={draft.revision ? "New output" : "Output made"} rows={outputs} addLabel={template ? "Enter quantity" : "+ Add output"}
-          onPick={template ? (outputs.length ? undefined : () => {
-            const finished = products.get(template.output);
-            if (finished) chooseFinished(finished);
-          }) : () => setPicker("outputs")}
+        <BatchRows id={ids.outputs} title={draft.revision ? "New output" : "Output made"} rows={outputs}
+          addLabel="+ Add output" onPick={() => setPicker("outputs")}
           onChange={(line) => change("outputs", line)}
-          onRemove={template ? undefined : (id) => setOutputs((rows) => rows.filter((row) => row.product.id !== id))} />
+          onRemove={(id) => setOutputs((rows) => rows.filter((row) => row.product.id !== id))} />
       </div>
       {returning && <BatchRows id={ids.returns} title="Stock to return" rows={returns} stock={held} addLabel=""
         onChange={(line) => change("returns", line)} />}
@@ -615,7 +638,4 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
     </StationDialog>}
   </main>;
 
-  function chooseFinished(product: PickerProduct) {
-    setOutputs([{ product, entries: {} }]);
-  }
 }

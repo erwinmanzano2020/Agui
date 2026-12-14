@@ -3,7 +3,8 @@
 import { useActionState, useState } from "react";
 import { stationControl, stationPrimary } from "../../station-controls";
 import type { PickerProduct } from "../../types";
-import { createTemplate } from "./actions";
+import type { ProcessingData } from "@/lib/operations-processing.types";
+import { createTemplate, editTemplateVariant } from "./actions";
 
 const panel = "min-w-0 space-y-4 rounded-xl border border-border bg-card p-4";
 
@@ -49,7 +50,60 @@ export function TemplateForm({ slug, products }: { slug: string; products: Picke
           </label>)}
         </div>
       </fieldset>
+      <details className="space-y-2 rounded-lg border border-border p-3">
+        <summary className="min-h-10 cursor-pointer font-medium">Variant rules and batch defaults</summary>
+        <label>Auto-include materials with the same group and form as
+          <select name="materialRule" className={stationControl}>
+            <option value="">Specific materials only</option>
+            {products.filter((item) => selected.includes(item.id) && item.group_id && item.form)
+              .map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" name="matchOutput" disabled={!products.find((item) => item.id === output && item.group_id && item.form)} />
+          Auto-include outputs with the same group and form as the finished product
+        </label>
+        <label className="flex items-center gap-2"><input type="checkbox" name="sameBrand" /> Output brand must match a material used</label>
+        <label>Smallest practical batch output
+          <input name="minimum" type="number" min="0.001" max="1000000" step="0.001" className={stationControl} />
+        </label>
+        <label>Days from start to ready
+          <input name="duration" type="number" min="0" max="90" step="1" className={stationControl} />
+        </label>
+      </details>
       <button className={stationPrimary} disabled={pending || !selected.length}>Save template</button>
+    </form>
+  </details>;
+}
+
+
+
+export function TemplateVariants({ slug, template, products }: {
+  slug: string; template: ProcessingData["templates"][number]; products: PickerProduct[];
+}) {
+  const [state, action, pending] = useActionState(editTemplateVariant.bind(null, slug, template.id), {});
+  const names = new Map(products.map((item) => [item.id, item.name]));
+  const describe = (ids: string[]) => ids.flatMap((id) => names.get(id) ?? []).join(", ");
+  return <details className={panel}>
+    <summary className="min-h-10 cursor-pointer font-semibold">{template.name}</summary>
+    <div className="space-y-1 text-sm">
+      <p><strong>Materials</strong> · {describe(template.materials)}</p>
+      <p><strong>Outputs</strong> · {describe(template.outputs ?? [template.output])}</p>
+    </div>
+    <form action={action} className="space-y-2">
+      <fieldset disabled={pending} className="grid gap-2 sm:grid-cols-2">
+        <label>Product variant<select name="product" className={stationControl} required defaultValue="">
+          <option value="">Choose a variant</option>
+          {products.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select></label>
+        <label>Link<select name="role" className={stationControl}>
+          <option value="material">Material used</option><option value="output">Output made in-house</option>
+          <option value="remove">Remove manual link</option>
+        </select></label>
+        <button className={stationPrimary}>{pending ? "Saving…" : "Save variant link"}</button>
+      </fieldset>
+      {state.error && <p role="alert">{state.error}</p>}
+      {state.saved && <p role="status">Template link saved.</p>}
     </form>
   </details>;
 }

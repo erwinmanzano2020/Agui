@@ -26,6 +26,38 @@ export type ReturnDecisionHistory = {
 type PairedReturnAuth = { p_slug: string; p_session: string; p_employee: string; p_pin: string };
 type PairedReturnResult = { status: "device" | "forbidden" | "locked" | "pin" } | { status: "saved"; id: string };
 
+export type PlanningSupply = {
+  id: string; kind: "delivery" | "batch"; day: string; label: string;
+  quantity: number; unit: string; matchesUnit: boolean; scheduled?: boolean; batch?: string | null;
+};
+export type PlanningProduct = {
+  id: string; name: string; sku: string | null; unit: string; available: number | null;
+  mixed: boolean; dailyUse: number | null; usageDays: number; activeDays?: number; usageRecent?: boolean; historyModel?: "recent" | "weekly" | "four-week" | "yearly" | null; supply: PlanningSupply[];
+};
+export type PlanningGroup = {
+  id: string; name: string; category: string; breakdown: "brand" | "form" | "variant";
+  substitutes: boolean; restockDays: number | null; bufferDays: number;
+};
+export type PlanningReceipt = { id: string; delivery: string; at: string; quantity: number; free: number };
+export type PlanningUsageDay = { product: string; unit: string; quantity: number }[];
+export type StockPlanning = {
+  today: string; branch: { id: string; name: string }; source: "dispatch" | "recorded";
+  products: PlanningProduct[]; batches: { id: string; name: string; output: string | null }[];
+};
+
+export type StationStockForecast = {
+  today: string;
+  groups?: Record<string, { breakdown: "brand" | "form" | "variant"; totalState?: "known" | "out" | "unknown" | "variants"; available: number | null; unit: string; days: number | null; alerts: number }>;
+  products: Record<string, { days: number | null; attention: boolean | null; available?: number | null; mixed?: boolean; shortOn?: string | null; next: { day: string; kind: "delivery" | "batch" } | null }>;
+};
+
+export type StationStockQuantity = { quantity: number; unit: string };
+export type StationStockItem = {
+  checking: StationStockQuantity[];
+  processing: StationStockQuantity[];
+  latest: (StationStockQuantity & { at: string; label: string; destination: string | null }) | null;
+};
+
 export type PhysicalCountLine = { name: string; unit: string; expected: number; counted: number };
 
 export type PhysicalCountUnit = { code: string; label: string; factor: number; whole: boolean };
@@ -1811,6 +1843,54 @@ export interface Database {
       }[]>;
       start_business_access_invite: FunctionDefinition<{ p_request: string; p_hash: string }, string>;
       finish_business_access_invite: FunctionDefinition<{ p_request: string; p_hash: string; p_sent: boolean }, undefined>;
+      operations_set_planning_source: FunctionDefinition<{ p_house: string; p_branch: string; p_source: string }, boolean>;
+      operations_record_planning_usage_batch: FunctionDefinition<{
+        p_house: string; p_branch: string; p_day: string; p_lines: Json;
+      }, boolean>;
+      operations_planning_usage_day: FunctionDefinition<{ p_house: string; p_branch: string; p_day: string }, PlanningUsageDay>;
+      operations_reschedule_planning_supply: FunctionDefinition<{ p_house: string; p_branch: string; p_supply: string; p_day: string }, boolean>;
+      operations_planning_receipts: FunctionDefinition<{
+        p_house: string; p_branch: string; p_supply: string; p_delivery: string | null;
+      }, PlanningReceipt[]>;
+      operations_planning_receipt_products: FunctionDefinition<{ p_house: string; p_branch: string; p_delivery: string }, string[]>;
+      operations_match_planning_receipt: FunctionDefinition<{
+        p_house: string; p_branch: string; p_supply: string; p_receipt: string; p_quantity: number;
+      }, boolean>;
+      operations_planning_groups: FunctionDefinition<{ p_house: string }, PlanningGroup[]>;
+      operations_save_planning_group: FunctionDefinition<{
+        p_house: string; p_group: string; p_breakdown: string; p_substitutes: boolean; p_restock_days: number | null; p_buffer_days: number;
+      }, undefined>;
+      operations_edit_template_variant: FunctionDefinition<{
+        p_house: string; p_template: string; p_product: string; p_role: string | null;
+      }, undefined>;
+      operations_create_processing_template_rules: FunctionDefinition<{
+        p_house: string; p_name: string; p_output: string; p_materials: string[]; p_stages: string[];
+        p_match_material: string | null; p_match_output: boolean; p_same_brand: boolean; p_min_output: number | null; p_duration: number | null;
+      }, string>;
+      operations_product_template_choices: FunctionDefinition<{ p_house: string; p_product: string | null }, {
+        source: import("./operations-processing.types").ProductSupplyMethod | null;
+        templates: import("./operations-processing.types").ProductTemplateChoice[];
+      }>;
+      operations_save_catalog_with_templates: FunctionDefinition<{
+        p_house: string; p_product: string; p_version: string | null; p_info: Json; p_whole: boolean; p_units: Json; p_links: Json;
+      }, string>;
+      operations_schedule_processing: FunctionDefinition<{
+        p_house: string; p_id: string; p_branch: string; p_template: string; p_product: string; p_start: string; p_ready: string; p_quantity: number;
+      }, undefined>;
+      operations_cancel_scheduled_processing: FunctionDefinition<{ p_house: string; p_branch: string; p_id: string }, undefined>;
+      operations_stock_planning: FunctionDefinition<{ p_house: string; p_branch: string }, StockPlanning | null>;
+      operations_record_planning_usage: FunctionDefinition<{
+        p_house: string; p_branch: string; p_product: string; p_day: string; p_quantity: number;
+      }, boolean>;
+      operations_confirm_planning_supply: FunctionDefinition<{
+        p_house: string; p_branch: string; p_product: string; p_request: string; p_kind: string;
+        p_day: string; p_quantity: number; p_reference: string; p_batch: string | null;
+      }, boolean>;
+      operations_close_planning_supply: FunctionDefinition<{ p_house: string; p_branch: string; p_request: string }, boolean>;
+      operations_paired_stock_forecast: FunctionDefinition<{ p_slug: string; p_session: string }, StationStockForecast | null>;
+      operations_paired_stock_item: FunctionDefinition<{
+        p_slug: string; p_session: string; p_product: string;
+      }, StationStockItem | null>;
       operations_paired_returns: FunctionDefinition<{ p_slug: string; p_session: string }, StationReturns | null>;
       operations_paired_find_releases: FunctionDefinition<{
         p_slug: string; p_session: string; p_query: string; p_release: string | null;

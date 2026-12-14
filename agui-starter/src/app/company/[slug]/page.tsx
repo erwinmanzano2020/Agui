@@ -6,6 +6,7 @@ import { CashIcon, FinanceIcon, GearIcon, HrIcon, OverviewIcon, OpsIcon } from "
 import TileGrid from "@/components/me/TileGrid";
 import { loadUiConfig } from "@/lib/ui-config";
 import { loadWorkspaceSectionsForSlug } from "@/lib/tiles/server";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { loadBusinessBySlug } from "@/lib/workspaces/server";
 import { BusinessMark } from "@/components/ui/business-mark";
 import entryTheme from "@/styles/entry-theme.module.css";
@@ -74,6 +75,9 @@ export default async function CompanyLauncher({ params }: { params: Promise<{ sl
   const workspaceLabel = business?.brand_name || sections.meta?.label || slug;
   const operations = sectionMap.get("operations");
 
+  const canPlan = operations && business
+    ? (await (await createServerSupabaseClient()).rpc("operations_get_picker", { p_house: business.id })).data?.can_manage
+    : false;
   const tiles = APP_ORDER.flatMap((key) => {
     const section = sectionMap.get(key);
     if (!section || key === "settings") {
@@ -126,6 +130,8 @@ export default async function CompanyLauncher({ params }: { params: Promise<{ sl
               <TileGrid className={launcherGrid}>
                 <AppTile href={`/company/${slug}/operations/hq-station`} title="Inventory Control Center" desc="Receive, process, and send stock" icon={<OpsIcon />} />
                 <AppTile href={operations.defaultRoute} title="Inventory" desc="View available stock" icon={<OverviewIcon />} />
+                {canPlan && <AppTile href={`/company/${slug}/operations/stock-planning`} title="Planning &amp; Intelligence"
+                  desc="See shortages and plan supply" icon={<OpsIcon />} />}
                 <AppTile href={`${operations.defaultRoute}#movement-history`} title="Movement history" desc="Receipts, dispatches, batches" icon={<OverviewIcon />} />
               </TileGrid>
             </section>

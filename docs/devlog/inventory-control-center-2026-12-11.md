@@ -30,6 +30,23 @@ The quantity picker sorts by the number of stock units per counting unit, larges
 
 The release receipt puts the delivery or pickup name under the destination as Care of. The Qty, UOM, and Item Description table groups multiple counting units under one product description. Total items counts products. When the same staff member prepared and checked the stock, the receipt uses one attribution line. The print view adds a short dashed tear guide 15 mm below the footer so that the gap is followed by printed content. Verify that the full footer clears the tear edge on GL Printer58.
 
+## Return to HQ
+
+An owner or inventory manager opens a posted Send Stock release in signed-in Movement History and selects Return to HQ. Enter actual quantities in the original release units, split between restock and items kept for checking, enter a reason, and confirm that the stock arrived. The authenticated recorder is recorded as the receiver. Return history links back to the original release reference.
+
+The return credits available stock at the original sending branch for the restock portion only. Items kept for checking count against the remaining quantity but stay outside available stock. Returns never alter the original release or add stock to a destination. The server locks the release during validation and keeps retries idempotent. Imported history entries cannot start a linked return. The initial version supported signed-in entry only. The paired-device follow-up below adds staff entry and dispositions.
+
+### Local Project Control handoff
+
+- Project and phase — Agui Operations. Gate and slice — Inventory Control Center, Return to HQ. Work class — inventory workflow, schema migration, and access control. Status — implemented and verified locally.
+- Base branch — local `develop`, existing HEAD `99afb17c433d09b7c339fc0371a68767a1c22308`. Local completion SHA — pending commit. Expected hosted base, hosted head, and PR — pending independent hosted verification.
+- Canonical references — the root and applicable nested AGENTS files, operating principles, development guidelines, Roadmap, Project Control sync protocol, database access guidelines, and this devlog. Canonical changes — the Operations entry in the Roadmap and this devlog.
+- Runtime changes — original release action, return form and signed-in server action, and Movement History. Database migration — `20261212000000_operations_hq_returns.sql` adds return records, authenticated RPCs, and a restock-only ledger delta.
+- Authorization, tenancy, and identity — reuses the existing manager guard and signed-in actor. The return and its lines must match the original house, branch, release, and product. Direct table access is revoked. The migration adds no identity or role contract changes.
+- Owner decision — support returns from posted Send Stock. No new phase, contract change proposal, or scope deviation. Return entry uses base stock units and the signed-in workflow. Historical imports and future disposition of held returns are outside this slice.
+- Tests — local database migration and rollback-only test for stock, held quantities, limits, replay, history and access. The scoped lint, app TypeScript check, station-route tests, signed-in 1920×1080 browser flow, and production build against local Supabase passed.
+- Project Control tabs — phase and execution status, decisions, and PR tracking when hosted. Suggested status — locally verified, pending hosted delivery. Next authorized handoff — local review. No production writes.
+
 ## Paired Return Stock and For Checking
 
 In signed-in ICC, an owner opens Device setup and grants **Return stock**, **Decide held returns**, or both to active staff assigned to the paired branch. Staff with an existing branch PIN can keep it when permissions change. Both new permissions default to off. Staff record returns and checking decisions at the paired ICC without a workspace sign-in.
@@ -39,3 +56,99 @@ In **Return Stock**, choose the original release or search by its reference or d
 **For Checking** lists held return lines at the device's branch. The checker enters how much to restock or write off, adds a reason, and confirms with their personal PIN. Quantities left over stay pending. Only stock cleared to restock increases available inventory. A write-off removes the quantity from the queue without a second inventory movement. Movement History includes the receipt, checker, reason, quantities and original release reference. Use its **Return** filter to see both types of entry.
 
 Migration `20261212000001_operations_paired_returns_and_checking.sql` adds private decision records and grants, and extends the ledger with cleared restocks. Existing RPC signatures stay callable. New device RPCs verify the current pairing under the original house and branch and require the applicable employee PIN for writes. Employee identity records and existing assignment rules stay as they were. Direct table access is revoked. The migration reloads the PostgREST schema cache. Pairing is online. Checking decisions are recorded through the device, and signed-in managers can review the audit history.
+
+### Local Project Control handoff
+
+- Agui Operations · Inventory Control Center · paired returns and held goods. Owner decision applied in the Roadmap. This is inventory workflow and migration work in the active phase.
+- Base branch is local `develop`. Local completion SHA, expected hosted base, hosted head, and PR verification are pending. Local verification precedes hosted review.
+- Canonical references are the operating principles, applicable AGENTS files, Roadmap, development guidelines, database access guidance, Project Control protocol, and this devlog. Canonical edits are the Roadmap and this devlog.
+- Device home, Device setup, paired actions, signed-in Movement History, and typed database calls implement the approved flow. The additive migration safeguards house, device, branch, release, and item linkage. It preserves the current PIN and staff identity model.
+- Project Control tabs for phase and execution status, decisions, and PR tracking can reflect local testing and pending host delivery. No production changes.
+
+- Local checks passed for the existing signed-in return, independent permissions, cross-branch rejection, wrong PIN, repeat submissions, partial held decisions and audit. A 1920×1080 paired Chrome smoke test and a signed-in Movement History smoke test passed. The existing paired Receive and Processing suite passed when its fixture used a branch without pre-existing processor grants. The synthetic browser records were removed.
+- Scoped lint and TypeScript checks passed. The production build passed with local Supabase. The physical touchscreen has not been tested in this pass.
+
+## Paired View Stock
+
+The ICC home opens a read-only stock viewer for the branch already assigned to the device. The viewer uses the active Send Stock catalog, existing section and variant ordering, and the category pins on that browser. All products are visible by default. Staff can search, jump to rice sizes, use the optional In stock only filter, and refresh the view to get a new online balance. The screen shows the time of the last successful refresh.
+
+Available balances use the stock ledger and the product's configured counting units. The product detail shows For Checking and In Processing as separate quantities. It shows the latest Agui event that is linked to the selected product and branch. Imported movement history has no stable item link and is excluded from this detail. Processing-only and archived products stay outside this send-catalog view.
+
+Migration `20261212000002_operations_paired_view_stock.sql` adds the read-only item detail RPC. It derives house and branch from the existing valid device pairing. An unpaired or revoked device receives no data. The RPC does not grant access to the ledger tables, expose staff identities, or change stock. The existing Send Stock read and movement permissions retain their behavior. The migration reloads the PostgREST schema cache.
+
+### Local Project Control handoff
+
+- Agui Operations · Inventory Control Center · paired View Stock. The owner approved the read-only view in the active Roadmap slice. Planning & Intelligence is a separately discussed follow-up.
+- Local base is `develop`. Local completion SHA, expected hosted base, hosted head, and PR evidence are pending. The staged scope is paired station home and viewer, catalog display helpers, typed RPC, local migration, and verification.
+- Canonical references are the operating principles, applicable AGENTS files, Roadmap, development guidelines, database access guidance, Project Control protocol, and this devlog. The Roadmap and this devlog describe the new work.
+- Project Control tabs for phase and execution status and decisions can reflect local verification. The new RPC reuses paired device authentication, enforces house and branch, and does not change data access for stock writes or staff identities.
+- Local verification passed for lint, TypeScript, the production build using local Supabase, and a rollback-only SQL test for branch and house isolation, revoked pairing, available balance, held quantities, and latest movement. The 1920x1080 browser test covered saved category pins, Rice shortcuts, empty balances, egg quantities, item details and refresh. Synthetic browser data was removed.
+
+## Planning & Intelligence
+
+Open Planning & Intelligence from signed-in ICC or Inventory, then choose a branch. Inventory product names link to the corresponding planning detail. The list shows stock on hand, dynamic days of coverage, the next confirmed supply date, and a Needs Attention filter.
+
+The first slice uses a trailing 28-day window of completed Manila business dates. The branch named HQ calculates its dispatch rate over calendar days from the first recent item-linked native dispatch, with at least seven days of coverage, at least three dispatch days and at least one dispatch in the last seven days. Other branches use manager-recorded daily sales or usage. Missing days are omitted, an explicit zero is a recorded day, and forecasts require seven recorded days, a recent entry, and either three nonzero days or a fully zero sample. A recorded zero rate, unknown balance, ambiguous stock unit or thin history can leave Days Left unavailable. This first estimate can understate demand during past stockouts. It excludes historical imports without stable product IDs and does not read or alter the paused POS contract.
+
+Managers confirm a delivery date and remaining quantity, or link an existing open processing batch. Only confirmed, compatible quantities with current or future dates enter the projection. Overdue arrivals are flagged separately. Already-posted partial output reduces the batch quantity still expected, and finished or cancelled batches stop contributing. Close delivery confirmations after arrival, cancellation or rescheduling. Receive Stock and Processing continue to post inventory separately. The projection checks for shortages over the next seven days or through the next confirmed arrival when it falls later. It assumes arrivals on the stated date and uses the recent usage rate. No stock movements or purchasing actions are triggered.
+
+Migration `20261212000003_operations_stock_planning.sql` adds private planning inputs and authenticated manager-only RPCs. It checks house, branch, product, batch scope and stock units. It reuses the existing identity and ledger contracts, revokes direct table access, and reloads the PostgREST schema cache.
+
+### Local Project Control handoff
+
+- Agui Operations · Inventory Control Center · coverage and confirmed supply. Owner decision recorded in the Roadmap. Local base branch is `develop`. Local completion SHA, hosted base, head and PR are pending.
+- Canonical references are operating principles, applicable AGENTS files, Roadmap, development guidelines, database guidance, Project Control protocol and this devlog. Canonical edits are the Roadmap and this devlog.
+- Runtime surfaces are signed-in ICC and Inventory entry points, branch planning view, server actions and stock projections. Database scope is the additive planning migration. Tenant and authorization checks use the existing stock manager access guard. Existing stock and identity contracts are unchanged.
+- Known limitations include manual coverage input at P3-VVS, manual delivery confirmation close, and estimates that exclude legacy records without item links. Project Control tabs for phase status, decisions and local verification can reflect the new slice. Next handoff is local review.
+- Local verification passed for scoped lint, TypeScript, forecast and shell tests, and rollback-only SQL tests against VVS HQ and P3-VVS. A signed-in 1920x1080 browser test exercised HQ batch confirmation, P3-VVS daily usage and delivery confirmation, Needs Attention, and closing a commitment without changing stock. Synthetic records were removed. The existing local data currently has no items with a reliable coverage estimate or confirmed arrival at either branch.
+- The production build passed against local Supabase. The planning migration and feature remain local.
+
+## Planning decisions and received delivery matching
+
+Planning opens on **Needs Attention**. Each alert shows the expected shortage date or the issue with its supply. **Needs data** shows tracked items with insufficient history. It explains missing recorded days or recent activity. Days on hand use stock already available. A separate coverage status says when the forecast also depends on confirmed supply.
+
+On a branch that uses recorded sales or usage, select **Record daily usage** to save changes for multiple products and one completed day. A blank field leaves any existing record alone. An entered zero records a confirmed zero. The save validates the whole submission before updating any rows. A manager can change the forecast source under **Forecast source**. The value belongs to the branch identity. The migration preserves the existing HQ dispatch source and recorded usage defaults, and new branches start with recorded usage.
+
+From a signed-in manager's Receive Stock confirmation, **Match to confirmed delivery** opens the planning view for that posted receipt. Managers can also open a delivery in Planning and choose **Match posted receipt**, including receipts posted from another station. Select the eligible receipt and the quantity to apply. Matching is an explicit review step. A receipt from another branch, product, unit or before the confirmation is ineligible. Partial matches reduce the remaining incoming quantity, and concurrent or repeated matches cannot allocate the same units twice. Matching never posts or deducts inventory. A confirmation can be rescheduled with an audit record or cancelled. If a batch has an active confirmation, Planning links directly to its Processing screen.
+
+Migration `20261213000000_operations_planning_actions.sql` adds branch source, receipt match and reschedule records, with direct table access revoked and RLS enabled. The new manager-only RPCs enforce house and branch. The existing single-item usage and planning read signatures remain callable. Identity, Receive Stock posting and POS behavior are unchanged. The migration reloads the PostgREST schema cache.
+
+### Local Project Control handoff
+
+- Agui Operations · Inventory Control Center · Planning usability and confirmed-supply accuracy. This is a bounded owner-approved follow-up in the Roadmap. Local base is `develop`. Hosted base, hosted head, local completion SHA and PR are pending.
+- Canonical references are operating principles, applicable AGENTS files, Roadmap, developer guidance, database access guidance, Project Control protocol and this devlog. Canonical edits record the approval and workflow.
+- Runtime surfaces are signed-in planning, the signed-in receipt completion action, and typed authenticated server calls. The migration changes the calculation of pending supply only. It preserves receipt write signatures and staff permissions.
+- The paired receipt screen has no planning access. Managers can still match its posted receipts through signed-in Planning. Matching is explicit, and local work is ready for review before any hosted release. Project Control phase, decisions and verification tabs can record the result.
+- The local production build, scoped lint, forecast tests, and rollback-only planning regression tests passed. SQL verification covered source persistence across rename, atomic multi-product usage, partial matches, quantity caps, idempotency, rescheduling, cancellation, and cross-branch access.
+
+## 2026-12-13 Planning, catalog, and processing follow-up
+
+- Planning is visible in the workspace Operations launcher for inventory managers. The paired ICC receives branch-only coverage metadata through its validated device session.
+- The stock summary uses the configured product group, display breakdown, and explicit substitutability. Mixed stock units and differing pack sizes do not produce a combined quantity. Variant shortages stay visible.
+- Group lead time and extra stock days drive advisory targets. Confirmed dated supply reduces the shortfall. No orders or stock movements are generated.
+- Forecasting uses recent data until the observed history supports a more accurate weekly, four-week, or 52-week pattern. We retain recent estimates for sparse data. A 52-week comparison preserves the weekday and does not model holidays separately.
+- Variant links can be saved with a product, and template rules can include new variants that match a catalog group and form. A new batch captures the eligible products and optional brand rule when it first saves. Existing batches retain the choices they had when the migration applied.
+- A scheduled batch has a branch, output, start date and expected ready date. Ready stock posts only through Processing and reduces the pending quantity on the schedule. Schedule cancellation is limited to entries that have not started. Existing processing verification and PIN permissions still govern stock writes.
+- The migrations are local and additive. New manager RPCs validate the house; the paired RPC validates the device session and derives the branch from that device. No HR or POS contract changes.
+
+### Local verification and handoff
+
+- Forecast and counting-unit tests passed. An isolated PostgreSQL fixture exercised weekly pattern selection, stock-unit aliases, different HQ and P3-VVS balances, paired-session rejection, and the pending quantity after output becomes ready. The fixture used synthetic stock and a simulated ready event.
+- After Docker recovered, all follow-up migrations applied to the existing local database. The HQ and P3-VVS planning regressions, paired task permissions, scheduled processing, historical usage and paired forecast scope passed there. The full production build is blocked by the existing Alliances route parameter type. Browser checks opened the Operations planning tile, HQ and P3-VVS coverage, and the Product Creation stock summary and template preview. The paired browser opened View Stock and toggled Needs Attention at 1920 × 1080 with touch input.
+- The owner approved local implementation. The workspace is on the development branch, with hosted PR, hosted commits, CI and review pending. The new read/write surfaces are limited to the Inventory Control Center slice and use House-scoped managers or the device's own branch.
+
+### Paired stock group display
+
+View Stock uses the configured brand, form or variant breakdown for organized product groups. The group header shows compatible branch totals and identifies a matching variant needing attention. Opening the group retains the other matching variants for comparison. Rice keeps its pack-size shortcuts. The paired forecast now exposes the first dated stock gap for the validated device branch and accounts for confirmed supply before that gap.
+
+Local verification passed for a shortage before a later batch, an earlier delivery covering the gap, and valid paired-branch scope. The 1920 × 1080 touch browser opened Eggs, showed Small and Medium, opened Belly BISO by brand, and toggled Needs Attention.
+
+### Paired View Stock readability
+
+Group totals and variant balances align under Available. Groups without a reliable total show the reason. Repeated product group names show their catalog context, and expanded brand rows show comparable subtotals and shorter variant labels. The stock view buttons are mutually exclusive so Needs Attention includes out-of-stock products. The paired forecast adds display states and known quantities for the same validated device branch. Existing balance and movement records are used as stored.
+
+Local SQL checks passed for unknown stock, incompatible pack sizes, and a complete compatible total. The 1920 × 1080 touch browser verified the aligned Available column, the compact Boneless breakdown, and switching between all three stock views.
+
+### Processing release review
+
+Saved custom batches keep both product pickers open to eligible inventory items. Planning validates batch confirmations against the output choices captured when the batch started. Catalog edits preserve the effective output eligibility of unstarted schedules, including when a manual link replaces a group and form match in the same save.

@@ -41,6 +41,8 @@ export default async function HQStation({ params }: { params: Promise<{ slug: st
       {data.can_manage && <nav aria-label="Owner tools" className="flex flex-wrap items-center gap-4 border-t border-border pt-3">
         <Link className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
           href={`${root}/inventory`}>Inventory & history</Link>
+        <Link className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
+          href={`${root}/stock-planning`}>Planning &amp; Intelligence</Link>
         {deviceSetup && <Link className="inline-flex min-h-11 items-center underline" href={`${root}/hq-station/device`}>Device setup</Link>}
       </nav>}
     </main>
