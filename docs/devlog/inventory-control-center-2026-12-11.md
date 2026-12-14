@@ -168,3 +168,9 @@ The default stock view shows every matching variant in a five-column table. Shad
 The Product column uses a single merged label for each group. The label stays just below the sticky column header until its group scrolls out. Alternate shading and two-pixel dividers run across the full group. Each variant row still opens its own details, and the merged label shows the stock total only for a complete compatible group.
 
 Brand names appear once within each product and stick only across their own rows. The stock table keeps variants of that brand adjacent. Groups with unknown balances explain why a complete total is missing. Form / Size keeps identifying pack sizes and omits pack words repeated in a displayed balance.
+
+### Form / Size in ICC and the stock picker
+
+ICC View Stock puts Form / Size before Brand. A complete form can show a subtotal when quantities and packages match. Brand and each variant estimate appear on the tappable variant row. The product-group picker setting uses the same Form / Size label in the product preview and in the stock picker. Branch stock posting and forecast calculations retain their existing contracts.
+
+The local VVS refresh preserves local operational entries. Copied live movements are historical records and do not add or subtract stock. The local balance baseline is reconciled to the same read-only live snapshot, with the existing local ledger deltas accounted for separately.

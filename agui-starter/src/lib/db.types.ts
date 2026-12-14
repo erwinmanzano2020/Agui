@@ -2010,7 +2010,7 @@ export interface Database {
         p_lines: { product: string; entries: Record<string, string> }[];
       }, { id: string; product_count: number }>;
       operations_imported_hq_history: FunctionDefinition<{ p_house: string }, {
-        key: string; reference: string; kind: "receive" | "send" | "processing"; title: string;
+        key: string; reference: string; kind: "receive" | "send" | "processing" | "count" | "return"; title: string;
         branch: string; at: string; businessDate: string; detail: string | null;
         items: { name: string; amount: string }[];
       }[]>;

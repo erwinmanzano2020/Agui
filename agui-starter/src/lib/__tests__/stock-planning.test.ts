@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type { PlanningProduct, PlanningSupply } from "@/lib/db.types";
-import { stockVariantLabel } from "@/app/company/[slug]/operations/catalog-guide";
+import { formSizeLabel, pickerCardLabel, pickerVariantLabel, stockVariantLabel } from "@/app/company/[slug]/operations/catalog-guide";
 import { formatStockQuantity, productUnits } from "@/app/company/[slug]/operations/quantity-format";
 import { projectCoverage, recommendStock } from "@/app/company/[slug]/operations/stock-planning/forecast";
 
@@ -87,5 +87,16 @@ describe("stock viewer variant labels", () => {
     const meat = { unit: "Box", name: "Belly", section: "Belly", caption: null, form: "Buo", pack_format: "Box" };
     assert.equal(stockVariantLabel(meat, true), "Buo");
     assert.equal(stockVariantLabel(meat, false), "Buo · Box");
+  });
+});
+
+describe("shared form and size labels", () => {
+  it("uses matching form and size headings and retains brand and packaging on picker variants", () => {
+    const hamleg = { form: "Sliced #3", pack_size: 5, pack_unit: "kg", pack_format: "Box", brand: "Sadia", name: "Hamleg" };
+    assert.equal(formSizeLabel(hamleg), "Sliced #3 · 5 kg");
+    assert.equal(pickerCardLabel("form", "Hamleg", hamleg), formSizeLabel(hamleg));
+    assert.equal(pickerVariantLabel("form", hamleg), "Sadia · Box");
+    assert.notEqual(formSizeLabel({ ...hamleg, pack_size: 10 }), formSizeLabel(hamleg));
+    assert.equal(formSizeLabel({ pack_format: "Loose" }), "Loose");
   });
 });
