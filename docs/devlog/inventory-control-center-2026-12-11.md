@@ -164,3 +164,5 @@ Local smoke checklist. Open the paired ICC Home and reprint a saved dispatch. Ma
 ### Paired View Stock table
 
 The default stock view shows every matching variant in a five-column table. Shaded product cells retain group context while scrolling, and the header stays visible inside the stock list. A full row opens the existing item details. Compatible totals are shown only when the full group is visible. Individual forecast states, confirmed arrivals, existing stock filters and Rice shortcuts use the same branch snapshot as before.
+
+The Product column uses a single merged label for each group. The label stays just below the sticky column header until its group scrolls out. Alternate shading and two-pixel dividers run across the full group. Each variant row still opens its own details, and the merged label shows the stock total only for a complete compatible group.

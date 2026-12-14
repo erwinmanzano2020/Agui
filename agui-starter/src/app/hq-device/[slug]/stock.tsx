@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { packSizeLabel, pickerCardLabel } from "@/app/company/[slug]/operations/catalog-guide";
 import { collectPickerSections, isRiceGroup, orderedPickerSections, pinLimit, readPickerPins, riceHeadingSize, riceSize } from "@/app/company/[slug]/operations/picker-display";
 import { StationDialog, stationControl, stationPrimary, stationSecondary } from "@/app/company/[slug]/operations/station-dialog";
@@ -210,7 +210,7 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
     return stockLabel(item, balances.get(item.id) ?? []);
   }
 
-  function itemRow(item: PickerProduct, title: string, first: boolean, groupDetail?: string) {
+  function itemRow(item: PickerProduct, startOfGroup: boolean, groupCell?: ReactNode) {
     const outlook = forecast?.products[item.id];
     const available = itemStockLabel(item);
     const pack = item.pack_format || item.pack_size ? packSizeLabel(item) : "";
@@ -223,21 +223,21 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
     const supply = outlook?.next && [(outlook.next.kind === "delivery" ? "Delivery" : "Batch ready"),
       forecastDate.format(new Date(outlook.next.day))].join(" ");
 
-    return <tr key={item.id} className={"h-16 cursor-pointer border-b border-border/60 even:bg-muted/25 hover:bg-[var(--hq-soft)] focus-within:bg-[var(--hq-soft)] " +
-      (first ? "border-t border-t-border" : "")} onClick={() => setSelected(item)}>
-      <th scope="row" className={stockCell + " border-r border-border/70 bg-[var(--hq-soft)] text-left"}>
+    const cell = stockCell + " border-b border-border/60 group-hover/variant:bg-[var(--hq-soft)] group-focus-within/variant:bg-[var(--hq-soft)]"
+      + (startOfGroup ? " border-t-2 border-t-border" : "");
+
+    return <tr key={item.id} className="group/variant h-16 cursor-pointer" onClick={() => setSelected(item)}>
+      {groupCell}
+      <td className={cell + " border-r border-border/60 text-base wrap-anywhere"}>{item.brand || "—"}</td>
+      <td className={cell + " border-r border-border/60 text-base wrap-anywhere"}>
         <button id={"stock-row-" + item.id} type="button"
           aria-label={["View details for " + item.name, available, days].join(", ")}
-          className={"block min-h-12 w-full rounded-sm text-left text-base leading-snug wrap-anywhere focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 " +
-            (first ? "font-bold lg:text-lg" : "font-medium")}>
-          {title}
-          {groupDetail && <span className="mt-0.5 block text-sm font-medium text-muted-foreground">{groupDetail}</span>}
+          className="block min-h-12 w-full rounded-sm text-left leading-snug wrap-anywhere focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
+          {formAndSize}
         </button>
-      </th>
-      <td className={stockCell + " border-r border-border/60 text-base wrap-anywhere"}>{item.brand || "—"}</td>
-      <td className={stockCell + " border-r border-border/60 text-base wrap-anywhere"}>{formAndSize}</td>
-      <td className={stockCell + " border-r border-border/60 text-right text-lg font-semibold tabular-nums wrap-anywhere"}>{available}</td>
-      <td className={stockCell + " " + coverageText}>
+      </td>
+      <td className={cell + " border-r border-border/60 text-right text-lg font-semibold tabular-nums wrap-anywhere"}>{available}</td>
+      <td className={cell + " " + coverageText}>
         <span>{days}</span>
         {outlook?.attention && available !== "Out of stock" && <small className="block text-sm font-semibold text-amber-900 dark:text-amber-200">
           {shortage || "Check stock or arrivals"}
@@ -313,7 +313,7 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
           </div>}
         </aside>
         <section aria-label="Product balances" className={panel + " min-h-0 min-w-0 overflow-hidden"}>
-          <div ref={list} className="h-full max-h-[66dvh] overflow-auto scroll-pt-16 lg:max-h-none"
+          <div ref={list} className="h-full max-h-[66dvh] overflow-auto scroll-pt-16 [--stock-header-height:3.5rem] lg:max-h-none"
             tabIndex={0} aria-label="Scroll stock table" role="region">
             <table className="w-full min-w-[50rem] table-fixed border-separate border-spacing-0 text-left">
               <caption className="sr-only">Available stock and estimated days left by product variant</caption>
@@ -322,22 +322,30 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
                 <col className="w-[19%]" /><col className="w-[17%]" />
               </colgroup>
               <thead className="sticky top-0 z-10 bg-[var(--hq-soft)] text-base font-semibold lg:text-lg">
-                <tr className="h-14">
+                <tr className="h-[var(--stock-header-height)]">
                   {["Product", "Brand", "Form / Size", "Available", "Days Left"].map((label, index) =>
                     <th key={label} scope="col" className={stockCell + " border-b border-border " + (index >= 3 ? "text-right" : "")}>{label}</th>)}
                 </tr>
               </thead>
-              {sections.map(({ key, title, members, summary }) => {
+              {sections.map(({ key, title, members, summary }, groupIndex) => {
                 const allMembers = productsByGroup.get(key) ?? members;
                 const qualifier = duplicateTitles.has(title)
                   ? [allMembers[0].department, allMembers[0].category].filter(Boolean).join(" / ") : "";
                 const groupStock = members.length > 1 && members.length === allMembers.length
                   && summary?.totalState === "known" && summary.available != null
-                  ? "Total " + groupStockLabel(allMembers, summary.available, summary.unit) : "";
-                const groupDays = groupStock && summary?.substitutes && summary.days != null ? daysRemaining(summary.days) + " left" : "";
-                const groupDetail = [qualifier, groupStock, groupDays].filter(Boolean).join(" · ");
-                return <tbody key={key}>
-                  {members.map((item, index) => itemRow(item, title, index === 0, index === 0 ? groupDetail : undefined))}
+                  ? groupStockLabel(allMembers, summary.available, summary.unit) : "";
+                const groupCell = <th scope="rowgroup" rowSpan={members.length}
+                  onClick={(event) => event.stopPropagation()}
+                  className={"cursor-default border-r border-b border-border/70 p-0 text-left align-top" +
+                    (groupIndex > 0 ? " border-t-2 border-t-border" : "")}>
+                  <div className="sticky top-[var(--stock-header-height)] px-4 py-3 wrap-anywhere lg:px-5">
+                    <span className="block text-base font-bold leading-snug lg:text-lg">{title}</span>
+                    {qualifier && <span className="mt-0.5 block text-sm font-medium text-muted-foreground">{qualifier}</span>}
+                    {groupStock && <span className="mt-0.5 block text-sm font-medium text-muted-foreground">{groupStock} total</span>}
+                  </div>
+                </th>;
+                return <tbody key={key} className={groupIndex % 2 === 0 ? "bg-card" : "bg-muted/35"}>
+                  {members.map((item, index) => itemRow(item, index === 0 && groupIndex > 0, index === 0 ? groupCell : undefined))}
                 </tbody>;
               })}
               {!sections.length && <tbody><tr><td colSpan={5} className="p-5">
