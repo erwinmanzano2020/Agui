@@ -182,3 +182,12 @@ export async function loadDeviceStockItem(slug: string, product: string) {
   if (error) throw new Error("Could not load stock details.");
   return data;
 }
+
+export async function loadDeviceLastReceipt(slug: string) {
+  const session = (await cookies()).get(cookieName)?.value;
+  if (!session || !slugPattern.test(slug)) return { status: "device" } as const;
+  const db = await createServerSupabaseClient();
+  const { data, error } = await db.rpc("operations_paired_last_release_receipt", { p_slug: slug, p_session: session });
+  if (error || !data) throw new Error("Could not load the last receipt.");
+  return data;
+}

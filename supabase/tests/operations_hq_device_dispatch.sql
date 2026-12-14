@@ -19,6 +19,10 @@ declare
   lines jsonb;
   handoff jsonb;
   result jsonb;
+  printed jsonb;
+  paired_copy jsonb;
+  original_branch_name text;
+  other_token text;
 begin
   select h.id,b.id,r.entity_id into strict house,branch,owner
   from public.houses h join public.branches b on b.house_id=h.id
@@ -126,12 +130,51 @@ begin
     raise exception 'Station attribution missing';
   end if;
 
+  paired_copy:=public.operations_paired_last_release_receipt('agui-local-hr',token);
+  select name into strict original_branch_name from public.branches where (house_id,id)=(house,branch);
+  if paired_copy->>'status' is distinct from 'found'
+    or paired_copy#>>'{receipt,id}' is distinct from request::text
+    or paired_copy#>>'{receipt,released_at}' is distinct from result->>'released_at'
+    or paired_copy#>>'{receipt,destination}' is distinct from result->>'destination'
+    or paired_copy#>>'{receipt,handoff,to}' is distinct from 'QA Pickup'
+    or paired_copy#>>'{receipt,handoff,prepared_by}' is distinct from 'QA Dispatcher'
+    or paired_copy#>>'{receipt,handoff,checked_by}' is distinct from 'QA Dispatcher'
+    or paired_copy#>>'{receipt,lines,0,display}' is distinct from '2 box'
+    or paired_copy#>>'{receipt,lines,0,name}' is distinct from 'QA Shared Station Stock'
+    or public.operations_paired_last_release_receipt('another-house',token)->>'status' is distinct from 'device'
+  then raise exception 'Reprint did not preserve the original details or device scope'; end if;
+
+  perform set_config('request.jwt.claim.sub',owner::text,true);
+  code:=public.operations_create_hq_device(house,branch,'QA Other Desktop');
+  other_token:=public.operations_pair_hq_device('agui-local-hr',code);
+  update public.branches set name='QA Renamed Branch' where (house_id,id)=(house,branch);
+  printed:=public.operations_saved_release_receipt(house,request);
+  if printed is distinct from paired_copy->'receipt'
+    or printed->>'branch' is distinct from original_branch_name
+    or public.operations_paired_last_release_receipt('agui-local-hr',other_token)->>'status' is distinct from 'empty'
+    or public.operations_paired_last_release_receipt('agui-local-hr',token) is distinct from paired_copy
+    or operations_internal.stock_on_hand(house,branch,product)<>8
+    or (select count(*) from operations_internal.hq_release_lines l where (l.house_id,l.release_id)=(house,request))<>1
+  then raise exception 'Reprint changed the original receipt, moved stock, or exposed another device receipt'; end if;
+  update public.branches set name=original_branch_name where (house_id,id)=(house,branch);
+
+  perform set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);
+  begin
+    perform public.operations_saved_release_receipt(house,request);
+    raise exception 'Outside actor could reprint an unrelated business receipt';
+  exception when insufficient_privilege then null;
+  end;
+  if has_function_privilege('anon','public.operations_saved_release_receipt(uuid,uuid)','EXECUTE') then
+    raise exception 'Anonymous manager receipt access granted';
+  end if;
+
   perform set_config('request.jwt.claim.sub',owner::text,true);
   if not public.operations_set_hq_dispatcher_pin(house,employee,null) then raise exception 'Permission removal failed'; end if;
   if public.operations_hq_device_release('agui-local-hr',token,employee,'390681',destination,bad_request,lines,handoff)->>'status'<>'forbidden'
     or operations_internal.stock_on_hand(house,branch,product)<>8 then raise exception 'Revoked dispatcher posted'; end if;
   if not public.operations_revoke_hq_device(house,station) then raise exception 'Device removal failed'; end if;
   if public.operations_get_hq_device('agui-local-hr',token) is not null
+    or public.operations_paired_last_release_receipt('agui-local-hr',token)->>'status' is distinct from 'device'
     or public.operations_hq_device_release('agui-local-hr',token,employee,'390681',destination,bad_request,lines,handoff)->>'status'<>'device'
     or operations_internal.stock_on_hand(house,branch,product)<>8 then raise exception 'Revoked device retained access'; end if;
 

@@ -7,7 +7,7 @@ import { StationDialog, stationControl, stationPrimary, stationSecondary } from 
 import { StationSearchKeyboard, useStationScreen } from "@/app/company/[slug]/operations/station-input";
 import { formatStockQuantity, formatUnitLabel, productUnits } from "@/app/company/[slug]/operations/station-quantity";
 import type { PickerProduct } from "@/app/company/[slug]/operations/types";
-import type { StationStockItem, StationStockQuantity } from "@/lib/db.types";
+import type { StationStockForecast, StationStockItem, StationStockQuantity } from "@/lib/db.types";
 import { loadDeviceStock, loadDeviceStockItem } from "./actions";
 
 type Snapshot = NonNullable<Awaited<ReturnType<typeof loadDeviceStock>>>;
@@ -15,8 +15,27 @@ const timestamp = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeSt
 const forecastDate = new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", timeZone: "UTC" });
 const counted = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 2 });
 const time = new Intl.DateTimeFormat("en-PH", { timeStyle: "short", timeZone: "Asia/Manila" });
-const filtersButton = stationSecondary + " hq-choice min-h-12 w-full text-left";
-const stockColumns = "grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)] items-center gap-3 px-4";
+const filtersButton = "hq-choice min-h-12 w-full rounded-lg border border-transparent px-3 py-2 text-left text-base font-medium hover:bg-muted focus-visible:outline";
+const stockColumns = "grid grid-cols-[minmax(0,1fr)_minmax(5rem,24%)_minmax(5rem,23%)] items-center gap-3 px-4 lg:grid-cols-[minmax(0,1fr)_minmax(10rem,22%)_minmax(13rem,23%)] lg:px-6";
+const coverageText = "text-right text-sm font-medium text-muted-foreground lg:text-base";
+const coverageReasons = {
+  stock: "Check available stock",
+  no_usage: "No stock used recently",
+  stale: "Need recent activity",
+  history: "Gathering history",
+} as const;
+
+function daysRemaining(days: number) {
+  return days < 1 ? "Less than 1 day" : "~" + counted.format(days) + (days === 1 ? " day" : " days");
+}
+
+function itemCoverage(outlook: StationStockForecast["products"][string] | undefined) {
+  if (!outlook) return "—";
+  if (outlook.mixed) return coverageReasons.stock;
+  if (outlook.coverageReason === "out" || outlook.days === 0 || (outlook.available != null && outlook.available <= 0)) return "0 days";
+  if (outlook.days != null) return daysRemaining(outlook.days);
+  return outlook.coverageReason ? coverageReasons[outlook.coverageReason] : "Gathering history";
+}
 const stockViews = [["all", "All Stock"], ["in-stock", "In Stock"], ["attention", "Needs Attention"]] as const;
 const panel = "rounded-xl border border-border bg-card";
 
@@ -196,7 +215,7 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
   function itemStockLabel(item: PickerProduct) {
     const outlook = forecast?.products[item.id];
     if (outlook?.available === null && !balances.has(item.id)) return "Stock unknown";
-    if (outlook?.available != null && outlook.available <= 0) return "Out of stock";
+    if (!outlook?.mixed && outlook?.available != null && outlook.available <= 0) return "Out of stock";
     return stockLabel(item, balances.get(item.id) ?? []);
   }
 
@@ -205,7 +224,7 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
     if (!first) return null;
     const unit = formatUnitLabel(first.unit, 1);
     if (!items.every((item) => formatUnitLabel(item.unit, 1) === unit &&
-      item.pack_size === first.pack_size && item.pack_unit === first.pack_unit)) return "See variant quantities";
+      item.pack_size === first.pack_size && item.pack_unit === first.pack_unit)) return "See variants";
     const amounts = items.map((item) => forecast?.products[item.id]?.available);
     if (!amounts.every((amount) => typeof amount === "number")) return "Stock unknown";
     const total = amounts.reduce((sum, amount) => sum + amount, 0);
@@ -217,22 +236,19 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
     return mode === "variant" ? item.name : pickerVariantLabel(mode, item);
   }
 
-  function itemRow(item: PickerProduct, label: string, hideMissingDays = false) {
+  function itemRow(item: PickerProduct, label: string) {
     const outlook = forecast?.products[item.id];
     const quantityLabel = itemStockLabel(item);
-    const daysLabel = outlook?.days == null ? (hideMissingDays ? "" : "Days left unavailable")
-      : outlook.days === 0 ? "" : outlook.days < 1 ? "Less than 1 day left"
-        : `~${Number(outlook.days.toFixed(1))} days left`;
-    const supplyLabel = outlook?.next && `${outlook.next.kind === "delivery" ? "Delivery" : "Batch ready"} ${forecastDate.format(new Date(outlook.next.day))}`;
+    const supplyLabel = outlook?.next && [(outlook.next.kind === "delivery" ? "Delivery" : "Batch ready"),
+      forecastDate.format(new Date(outlook.next.day))].join(" ");
     return <button type="button" key={item.id} onClick={() => setSelected(item)}
-      aria-label={`${item.name}, ${quantityLabel}`}
-      className={stockColumns + " min-h-14 w-full border-b border-border py-2 pl-9 text-left hover:bg-muted focus-visible:bg-muted"}>
-      <span className="min-w-0 break-words text-lg font-medium">{label}</span>
-      <span className="max-w-[50vw] text-right">
-        <strong className="block text-xl leading-tight tabular-nums">{quantityLabel}</strong>
-        {outlook && (daysLabel || supplyLabel) && <span className="block text-sm text-muted-foreground">
-          {[daysLabel, supplyLabel].filter(Boolean).join(" · ")}
-        </span>}
+      aria-label={[item.name, quantityLabel, itemCoverage(outlook)].join(", ")}
+      className={stockColumns + " min-h-14 w-full border-b border-border/60 py-2.5 text-left hover:bg-muted focus-visible:bg-muted"}>
+      <span className="min-w-0 break-words pl-5 text-base font-medium lg:text-lg">{label}</span>
+      <strong className="break-words text-right text-base tabular-nums lg:text-lg">{quantityLabel}</strong>
+      <span className={coverageText}>
+        {itemCoverage(outlook)}
+        {supplyLabel && <small className="block text-sm">{supplyLabel}</small>}
       </span>
     </button>;
   }
@@ -263,18 +279,18 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
     target?.focus({ preventScroll: true });
   }
 
-  return <main className="mx-auto flex min-h-dvh w-full max-w-[118rem] flex-col gap-4 p-4 lg:h-dvh lg:px-6">
-    <header className="flex flex-wrap items-center justify-between gap-3">
+  return <main className="mx-auto flex min-h-dvh w-full max-w-[118rem] flex-col gap-4 p-4 lg:h-dvh lg:px-8 lg:py-5">
+    <header className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
       <button type="button" className={stationSecondary} onClick={onHome}>← Home</button>
-      <h1 className="text-3xl font-semibold">{data ? `Stock at ${data.branch}` : "View Stock"}</h1>
+      <h1 className="text-center text-2xl font-semibold tracking-tight lg:text-4xl">{data ? `Stock at ${data.branch}` : "View Stock"}</h1>
       <button type="button" className={stationSecondary} disabled={loading} onClick={() => void refresh()}>
         {loading ? "Checking stock…" : "Refresh stock"}
       </button>
     </header>
     {error && <p role="alert" className={panel + " p-3"}>{error}{data && " Showing the last loaded stock."}</p>}
     {data ? <>
-      <div className="flex flex-wrap items-center gap-2">
-        <input className={stationControl + " min-w-48 flex-1 bg-card"} aria-label="Search stock" type="search"
+      <div className={panel + " flex flex-wrap items-center gap-2 p-2.5"}>
+        <input className={stationControl + " min-h-12 min-w-48 flex-1 bg-card lg:text-lg"} aria-label="Search stock" type="search"
           inputMode={stationScreen ? "none" : "search"} placeholder="Search product, brand, or size"
           value={query} onChange={(event) => filterQuery(event.target.value)} />
         <button type="button" className={stationSecondary} onClick={() => setKeyboard(true)}>Keyboard</button>
@@ -289,9 +305,9 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
         {[...riceJumps].sort(([, a], [, b]) => b.order - a.order).map(([label, { key }]) =>
           <button type="button" key={label} className={stationSecondary} onClick={() => jumpTo(key)}>{label}</button>)}
       </nav>}
-      <div className="grid min-h-0 flex-1 gap-4 sm:grid-cols-[13rem_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 gap-4 sm:grid-cols-[12rem_minmax(0,1fr)] lg:grid-cols-[14rem_minmax(0,1fr)]">
         <aside aria-label="Stock categories" className={panel + " max-h-[35dvh] space-y-2 overflow-auto p-3 sm:max-h-none"}>
-          <h2 className="text-lg font-semibold">Categories</h2>
+          <h2 className="px-3 pb-1 text-lg font-semibold">Categories</h2>
           <div className="grid gap-1">
             {categoryButton("")}
             {riceShortcut && <button type="button" className={filtersButton} aria-pressed={riceOnly}
@@ -303,8 +319,8 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
           </div>}
         </aside>
         <section aria-label="Product balances" className={panel + " flex min-h-0 flex-col"}>
-          <header className={stockColumns + " border-b border-border py-3 text-lg font-semibold"}>
-            <h2>Product</h2><span className="text-right">Available</span>
+          <header className={stockColumns + " rounded-t-xl border-b border-border bg-muted/55 py-4 text-sm font-semibold lg:text-base"}>
+            <h2>Product</h2><span className="text-right">Available</span><span className="text-right">Days Left</span>
           </header>
           <div ref={list} className="min-h-0 overflow-auto">
             {grouped.map(({ groupId, title, members, alerts }) => {
@@ -316,8 +332,12 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
                 ? [allMembers[0].department, allMembers[0].category].filter(Boolean).join(" / ") : "";
               const groupQuantity = summary?.totalState === "out" ? "Out of stock"
                 : summary?.available != null ? groupStockLabel(allMembers, summary.available, summary.unit)
-                  : summary?.totalState === "variants" ? "See variant quantities" : "Stock unknown";
-              const missingDays = members.every((item) => forecast?.products[item.id]?.days == null);
+                  : summary?.totalState === "variants" ? "See variants" : "Stock unknown";
+              const groupCoverage = summary?.totalState === "out" ? "0 days"
+                : summary?.days != null ? daysRemaining(summary.days)
+                  : summary?.substitutes === false || summary?.totalState === "variants" ? "See variants"
+                    : summary?.totalState === "unknown" ? "Check available stock" : "Gathering history";
+              const alertLabel = alerts.length === 1 ? "1 variant needs attention" : alerts.length + " variants need attention";
               const breakdown = new Map<string, PickerProduct[]>();
               const breakdownLabel = (item: PickerProduct) => summary?.breakdown === "brand" ? item.brand || "Unbranded"
                 : summary?.breakdown === "form" ? item.form || "" : "";
@@ -327,33 +347,35 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
                 items.push(item);
                 breakdown.set(label, items);
               }
-              return <details key={groupId} open={query.trim() ? true : undefined} className="group border-b border-border">
-                <summary className={stockColumns + " min-h-14 cursor-pointer list-none py-2.5 group-open:bg-[var(--hq-soft)] [&::-webkit-details-marker]:hidden"}>
+              return <details key={groupId} open={query.trim() ? true : undefined} className="group border-b border-border/70 last:border-b-0">
+                <summary className={stockColumns + " min-h-16 cursor-pointer list-none py-3 hover:bg-muted/40 group-open:bg-[var(--hq-soft)] [&::-webkit-details-marker]:hidden"}>
                   <span className="min-w-0">
                     <span aria-hidden="true" className="mr-2 inline-block group-open:rotate-90">▸</span>
                     <strong className="text-xl">{title}</strong>
                     {qualifier && <span className="ml-2 text-sm text-muted-foreground">{qualifier}</span>}
-                    {urgent && <span className="block pl-5 text-base font-medium text-amber-800 dark:text-amber-300">
-                      {urgent.name} · {outlook?.available === 0 || outlook?.days === 0 ? "Out of stock" : outlook?.shortOn
-                        ? `May run out ${outlook.shortOn === forecast?.today ? "today" : forecastDate.format(new Date(outlook.shortOn))}`
-                        : "Needs attention"}
-                      {alerts.length > 1 && ` · ${alerts.length - 1} more`}
+                    {urgent && summary?.totalState !== "out" && <span className="ml-5 mt-1 block w-fit rounded-md bg-amber-100 px-2 py-1 text-sm font-semibold text-amber-950 dark:bg-amber-950 dark:text-amber-200">
+                      {alertLabel}
                     </span>}
                   </span>
-                  <span className="text-right">
-                    <strong className="block text-xl tabular-nums">{groupQuantity}</strong>
-                    {summary?.days != null && <small className="text-sm text-muted-foreground">~{counted.format(summary.days)} days on hand</small>}
-                  </span>
+                  <strong className="text-right text-lg tabular-nums lg:text-xl">{groupQuantity}</strong>
+                  <span className={coverageText}>{groupCoverage}</span>
                 </summary>
-                {missingDays && <p className="px-4 py-2 text-sm text-muted-foreground">Days left unavailable for this group</p>}
+                {summary?.substitutes === false && <p className="border-b border-border/60 bg-muted/30 px-5 py-2 text-sm text-muted-foreground">
+                  Days Left is tracked separately for each variant.
+                </p>}
+                {urgent && <p className="border-b border-border/60 px-5 py-2 text-sm text-amber-900 dark:text-amber-200">
+                  {urgent.name} · {outlook?.available === 0 || outlook?.days === 0 ? "Out of stock" : outlook?.shortOn
+                    ? "May run out " + (outlook.shortOn === forecast?.today ? "today" : forecastDate.format(new Date(outlook.shortOn)))
+                    : "Check stock or expected arrivals"}
+                </p>}
                 {[...breakdown].map(([label, items]) => {
                   const peers = allMembers.filter((item) => breakdownLabel(item) === label);
                   return <div key={label}>
                     {label && <h4 className={stockColumns + " border-b border-border bg-muted/40 py-2 font-semibold"}>
                       <span>{label}</span>
-                      <span className="text-right tabular-nums">{subtotal(peers)}</span>
+                      {peers.length > 1 && <span className="text-right tabular-nums">{subtotal(peers)}</span>}
                     </h4>}
-                    {items.map((item) => itemRow(item, variantLabel(item, summary?.breakdown ?? "variant", peers), missingDays))}
+                    {items.map((item) => itemRow(item, variantLabel(item, summary?.breakdown ?? "variant", peers)))}
                   </div>;
                 })}
               </details>;

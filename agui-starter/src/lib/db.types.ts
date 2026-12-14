@@ -45,10 +45,16 @@ export type StockPlanning = {
   products: PlanningProduct[]; batches: { id: string; name: string; output: string | null }[];
 };
 
+export type SavedReleaseReceipt = {
+  id: string; branch: string; destination: string; released_at: string; dispatcher: string | null;
+  handoff: { prepared_by: string; checked_by: string; mode: "pickup" | "delivery"; to: string } | null;
+  lines: { name: string; display: string }[];
+};
+
 export type StationStockForecast = {
   today: string;
-  groups?: Record<string, { breakdown: "brand" | "form" | "variant"; totalState?: "known" | "out" | "unknown" | "variants"; available: number | null; unit: string; days: number | null; alerts: number }>;
-  products: Record<string, { days: number | null; attention: boolean | null; available?: number | null; mixed?: boolean; shortOn?: string | null; next: { day: string; kind: "delivery" | "batch" } | null }>;
+  groups?: Record<string, { breakdown: "brand" | "form" | "variant"; substitutes?: boolean; totalState?: "known" | "out" | "unknown" | "variants"; available: number | null; unit: string; days: number | null; alerts: number }>;
+  products: Record<string, { coverageReason?: "out" | "stock" | "no_usage" | "stale" | "history" | null; days: number | null; attention: boolean | null; available?: number | null; mixed?: boolean; shortOn?: string | null; next: { day: string; kind: "delivery" | "batch" } | null }>;
 };
 
 export type StationStockQuantity = { quantity: number; unit: string };
@@ -1887,6 +1893,9 @@ export interface Database {
         p_day: string; p_quantity: number; p_reference: string; p_batch: string | null;
       }, boolean>;
       operations_close_planning_supply: FunctionDefinition<{ p_house: string; p_branch: string; p_request: string }, boolean>;
+      operations_saved_release_receipt: FunctionDefinition<{ p_house: string; p_release: string }, SavedReleaseReceipt | null>;
+      operations_paired_last_release_receipt: FunctionDefinition<{ p_slug: string; p_session: string },
+        { status: "device" | "empty" } | { status: "found"; receipt: SavedReleaseReceipt | null }>;
       operations_paired_stock_forecast: FunctionDefinition<{ p_slug: string; p_session: string }, StationStockForecast | null>;
       operations_paired_stock_item: FunctionDefinition<{
         p_slug: string; p_session: string; p_product: string;

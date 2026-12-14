@@ -68,6 +68,11 @@ begin
     raise exception 'Paired forecast lost HQ supply or crossed its device scope';
   end if;
 
+  if data->'products'->raw::text->>'coverageReason' is distinct from 'history'
+    or data->'products'->raw::text->>'days' is not null
+    or data->'groups'->display_group::text->>'substitutes' is distinct from 'false' then
+    raise exception 'Sparse usage must not produce a days estimate or pool separate variants';
+  end if;
   if data->'groups'->display_group::text->>'totalState' is distinct from 'unknown' then
     raise exception 'An uncounted variant must not look like a zero or a complete total';
   end if;

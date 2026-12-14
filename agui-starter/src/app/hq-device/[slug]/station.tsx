@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { DispatchForm } from "@/app/company/[slug]/operations/hq-station/send/dispatch-form";
 import ReceiveStockForm from "@/app/company/[slug]/operations/staff-station/receive-stock-form";
 import { ProcessingStation } from "@/app/company/[slug]/operations/hq-station/processing/processing-station";
+import { ReprintDispatch } from "@/app/company/[slug]/operations/reprint-dispatch";
 import { StationTask } from "@/app/company/[slug]/operations/station-task";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { BusinessMark } from "@/components/ui/business-mark";
@@ -63,6 +64,7 @@ export function DeviceStation({ slug, device }: { slug: string; device: Device }
         </>}
         <StationTask task="stock" onClick={() => setStage("stock")} />
       </div>
+      <ReprintDispatch slug={slug} />
     </main>}
     {stage === "send" && (device.dispatchers.length ? <DispatchForm slug={slug} data={device} startInHistory={false}
       device={{ home, dispatchers: device.dispatchers, onHome: returnHome }} /> : unavailable("Send Stock"))}

@@ -152,3 +152,11 @@ Local SQL checks passed for unknown stock, incompatible pack sizes, and a comple
 ### Processing release review
 
 Saved custom batches keep both product pickers open to eligible inventory items. Planning validates batch confirmations against the output choices captured when the batch started. Catalog edits preserve the effective output eligibility of unstarted schedules, including when a manual link replaces a group and form match in the same save.
+
+### Receipt recovery and clearer stock coverage
+
+ICC Home reopens the latest saved dispatch from the paired device. Movement History reopens each native saved dispatch for permitted managers. Reprints use the persisted reference, release time, destination, handoff names, original product labels and counting-unit displays. New dispatches capture the source branch label at posting. Older dispatches use the current source branch label when there is no original snapshot. Legacy imported movements without a native release have no receipt. Reprint reads are scoped by House and manager role, or House, branch and paired device. The reprint action only prepares a browser print job. The 58 mm layout retains the 15 mm tear allowance.
+
+The paired Stock screen aligns Product, Available and Days Left. It shows where usage history is still building, where usage is stale or zero, and where staff should open variants for their separate coverage estimates. This uses the current forecast calculation and branch scope.
+
+Local smoke checklist. Open the paired ICC Home and reprint a saved dispatch. Match the reference, timestamp, destination, handoff and counting units with the release. Repeat from a signed-in Movement History entry and verify stock and release counts are unchanged. Try a new paired device and confirm that it has no receipt to print. On View Stock, expand a product group and check availability, individual coverage and the Needs Attention filter at landscape touchscreen size.

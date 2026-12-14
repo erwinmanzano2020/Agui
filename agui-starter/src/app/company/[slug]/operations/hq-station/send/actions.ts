@@ -48,3 +48,13 @@ export async function releaseStock(slug: string, request: ReleaseRequest
   revalidatePath(`${root}/hq-station/send`);
   return data;
 }
+
+export async function loadSavedReleaseReceipt(slug: string, releaseId: string) {
+  if (!uuid.test(releaseId)) return null;
+  const house = await loadBusinessBySlug(slug);
+  if (!house) return null;
+  const db = await createServerSupabaseClient();
+  const { data, error } = await db.rpc("operations_saved_release_receipt", { p_house: house.id, p_release: releaseId });
+  if (error) throw new Error("Could not load this receipt.");
+  return data;
+}

@@ -108,7 +108,7 @@ export default async function OperationsInventory({ params, searchParams }: {
           </li>)}
         </ul>
       </section>}
-      <MovementHistory root={root} filters={filters} deliveries={deliveries} releases={dispatch.data.releases}
+      <MovementHistory slug={slug} root={root} filters={filters} deliveries={deliveries} releases={dispatch.data.releases}
         processing={production} imported={imported.data ?? []} counts={counts.data ?? []} returns={returns.data ?? []} decisions={decisions.data ?? []} />
     </main>
   );
