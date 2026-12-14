@@ -152,3 +152,19 @@ Local SQL checks passed for unknown stock, incompatible pack sizes, and a comple
 ### Processing release review
 
 Saved custom batches keep both product pickers open to eligible inventory items. Planning validates batch confirmations against the output choices captured when the batch started. Catalog edits preserve the effective output eligibility of unstarted schedules, including when a manual link replaces a group and form match in the same save.
+
+### Receipt recovery and clearer stock coverage
+
+ICC Home reopens the latest saved dispatch from the paired device. Movement History reopens each native saved dispatch for permitted managers. Reprints use the persisted reference, release time, destination, handoff names, original product labels and counting-unit displays. New dispatches capture the source branch label at posting. Older dispatches use the current source branch label when there is no original snapshot. Legacy imported movements without a native release have no receipt. Reprint reads are scoped by House and manager role, or House, branch and paired device. The reprint action only prepares a browser print job. The 58 mm layout retains the 15 mm tear allowance.
+
+The paired Stock screen aligns Product, Available and Days Left. It shows where usage history is still building, where usage is stale or zero, and where staff should open variants for their separate coverage estimates. This uses the current forecast calculation and branch scope.
+
+Local smoke checklist. Open the paired ICC Home and reprint a saved dispatch. Match the reference, timestamp, destination, handoff and counting units with the release. Repeat from a signed-in Movement History entry and verify stock and release counts are unchanged. Try a new paired device and confirm that it has no receipt to print. On View Stock, expand a product group and check availability, individual coverage and the Needs Attention filter at landscape touchscreen size.
+
+### Paired View Stock table
+
+The default stock view shows every matching variant in a five-column table. Shaded product cells retain group context while scrolling, and the header stays visible inside the stock list. A full row opens the existing item details. Compatible totals are shown only when the full group is visible. Individual forecast states, confirmed arrivals, existing stock filters and Rice shortcuts use the same branch snapshot as before.
+
+The Product column uses a single merged label for each group. The label stays just below the sticky column header until its group scrolls out. Alternate shading and two-pixel dividers run across the full group. Each variant row still opens its own details, and the merged label shows the stock total only for a complete compatible group.
+
+Brand names appear once within each product and stick only across their own rows. The stock table keeps variants of that brand adjacent. Groups with unknown balances explain why a complete total is missing. Form / Size keeps identifying pack sizes and omits pack words repeated in a displayed balance.

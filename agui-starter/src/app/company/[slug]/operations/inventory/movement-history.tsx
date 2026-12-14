@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ReprintDispatch } from "../reprint-dispatch";
 import type { Database, PhysicalCountHistory, ReturnDecisionHistory, StockReturnHistory } from "@/lib/db.types";
 import type { ProcessingData, WorkAction } from "@/lib/operations-processing.types";
 import type { HQDispatch } from "../types";
@@ -22,8 +23,8 @@ const time = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: 
 
 const businessDay = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeZone: "Asia/Manila" });
 
-export function MovementHistory({ root, filters, deliveries, releases, processing, imported, counts = [], returns = [], decisions = [] }: {
-  root: string; filters: MovementFilters; deliveries: Delivery[]; releases: HQDispatch["releases"]; processing: ProcessingData; imported: ImportedMovement[];
+export function MovementHistory({ slug, root, filters, deliveries, releases, processing, imported, counts = [], returns = [], decisions = [] }: {
+  slug: string; root: string; filters: MovementFilters; deliveries: Delivery[]; releases: HQDispatch["releases"]; processing: ProcessingData; imported: ImportedMovement[];
   counts?: PhysicalCountHistory[]; returns?: StockReturnHistory[]; decisions?: ReturnDecisionHistory[];
 }) {
   const branches = new Map(processing.branches.map((branch) => [branch.id, branch.name]));
@@ -135,7 +136,10 @@ export function MovementHistory({ root, filters, deliveries, releases, processin
               {entry.key.startsWith("vvs/agui-send/") ? "Copied from live Agui" : "Imported from VVS Staff Station"}
             </p>}
             {entry.detail && <p className="break-words text-sm">{entry.detail}</p>}
-            {entry.returnHref && <Link href={entry.returnHref} className={stationSecondary + " inline-flex items-center"}>Return to HQ</Link>}
+            {entry.returnHref && <div className="flex flex-wrap gap-2">
+              <ReprintDispatch slug={slug} releaseId={entry.reference} />
+              <Link href={entry.returnHref} className={stationSecondary + " inline-flex items-center"}>Return to HQ</Link>
+            </div>}
             {entry.note && <p className="whitespace-pre-wrap break-words text-sm">{entry.note}</p>}
             <ul className="space-y-1">{entry.items.map((line, index) =>
               <li key={index} className="flex flex-wrap justify-between gap-2"><span>{line.name}</span><strong>{line.amount}</strong></li>)}</ul>

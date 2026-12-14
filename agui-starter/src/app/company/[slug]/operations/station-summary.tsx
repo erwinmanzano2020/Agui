@@ -52,10 +52,10 @@ export function StationReviewHeading({ heading, title, context }: {
   </div>;
 }
 
-export function StationReceipt({ heading, title, reference, children, home, onHome, next, releaseDetails }: {
+export function StationReceipt({ heading, title, reference, children, home, onHome, next, releaseDetails, reprint = false }: {
   heading?: Ref<HTMLHeadingElement>; title: string; reference: string; children?: ReactNode;
-  home: string; onHome?: () => void; next?: ReactNode;
-  releaseDetails?: { route: string; releasedAt: string; careOf: string };
+  home: string; onHome?: () => void; next?: ReactNode; reprint?: boolean;
+  releaseDetails?: { route: string; releasedAt: string; careOf: string | null };
 }) {
   const router = useRouter();
   const content = useRef<HTMLDivElement>(null);
@@ -72,7 +72,7 @@ export function StationReceipt({ heading, title, reference, children, home, onHo
     try {
       printThermalReceipt(content.current, !!releaseDetails, () => {
         done();
-        if (releaseDetails) leave();
+        if (releaseDetails && !reprint) leave();
       }, done);
     } catch {
       done();
@@ -85,7 +85,7 @@ export function StationReceipt({ heading, title, reference, children, home, onHo
         <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold"><span aria-hidden="true">✓ </span>{title}</h2>
         {releaseDetails && <>
           <p className="text-lg font-semibold">{releaseDetails.route}</p>
-          <p className="[overflow-wrap:anywhere]"><strong>Care of:</strong> {releaseDetails.careOf}</p>
+          {releaseDetails.careOf && <p className="[overflow-wrap:anywhere]"><strong>Care of:</strong> {releaseDetails.careOf}</p>}
           <p><time dateTime={releaseDetails.releasedAt}>{releaseTime.format(new Date(releaseDetails.releasedAt))}</time></p>
         </>}
         <p className="mt-1 text-sm">Reference <span className="font-mono font-semibold">{reference.slice(0, 8).toUpperCase()}</span></p>
@@ -93,11 +93,11 @@ export function StationReceipt({ heading, title, reference, children, home, onHo
       {children}
     </div>
     {printError && <p role="alert" className="text-sm">{printError}</p>}
-    {releaseDetails && <p className="font-semibold">Print receipt?</p>}
+    {releaseDetails && !reprint && <p className="font-semibold">Print receipt?</p>}
     <div className="flex flex-wrap justify-end gap-2">
       <button type="button" className={releaseDetails ? stationPrimary : stationSecondary} onClick={print} disabled={printPending}>Print receipt</button>
       {next}
-      {releaseDetails ? <button type="button" className={stationSecondary} onClick={leave}>Skip printing</button> : onHome ? <button type="button" className={stationPrimary} onClick={onHome}>Back to Home</button> :
+      {reprint ? <button type="button" className={stationSecondary} onClick={leave}>Done</button> : releaseDetails ? <button type="button" className={stationSecondary} onClick={leave}>Skip printing</button> : onHome ? <button type="button" className={stationPrimary} onClick={onHome}>Back to Home</button> :
         <Link className={stationPrimary + " inline-flex items-center"} href={home}>Back to Home</Link>}
     </div>
   </section>;

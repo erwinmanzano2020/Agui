@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { pickerCardLabel, pickerVariantLabel } from "@/app/company/[slug]/operations/catalog-guide";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { pickerCardLabel, stockVariantLabel } from "@/app/company/[slug]/operations/catalog-guide";
 import { collectPickerSections, isRiceGroup, orderedPickerSections, pinLimit, readPickerPins, riceHeadingSize, riceSize } from "@/app/company/[slug]/operations/picker-display";
 import { StationDialog, stationControl, stationPrimary, stationSecondary } from "@/app/company/[slug]/operations/station-dialog";
 import { StationSearchKeyboard, useStationScreen } from "@/app/company/[slug]/operations/station-input";
 import { formatStockQuantity, formatUnitLabel, productUnits } from "@/app/company/[slug]/operations/station-quantity";
 import type { PickerProduct } from "@/app/company/[slug]/operations/types";
-import type { StationStockItem, StationStockQuantity } from "@/lib/db.types";
+import type { StationStockForecast, StationStockItem, StationStockQuantity } from "@/lib/db.types";
 import { loadDeviceStock, loadDeviceStockItem } from "./actions";
 
 type Snapshot = NonNullable<Awaited<ReturnType<typeof loadDeviceStock>>>;
@@ -15,8 +15,27 @@ const timestamp = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeSt
 const forecastDate = new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", timeZone: "UTC" });
 const counted = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 2 });
 const time = new Intl.DateTimeFormat("en-PH", { timeStyle: "short", timeZone: "Asia/Manila" });
-const filtersButton = stationSecondary + " hq-choice min-h-12 w-full text-left";
-const stockColumns = "grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,auto)] items-center gap-3 px-4";
+const filtersButton = "hq-choice min-h-12 w-full rounded-lg border border-transparent px-3 py-2 text-left text-base font-medium hover:bg-muted focus-visible:outline";
+const stockCell = "px-4 py-2 lg:px-5";
+const coverageText = "text-right text-base font-medium text-muted-foreground";
+const coverageReasons = {
+  stock: "Check available stock",
+  no_usage: "No stock used recently",
+  stale: "Need recent activity",
+  history: "Gathering history",
+} as const;
+
+function daysRemaining(days: number) {
+  return days < 1 ? "Less than 1 day" : "~" + counted.format(days) + (days === 1 ? " day" : " days");
+}
+
+function itemCoverage(outlook: StationStockForecast["products"][string] | undefined) {
+  if (!outlook) return "—";
+  if (outlook.mixed) return coverageReasons.stock;
+  if (outlook.coverageReason === "out" || outlook.days === 0 || (outlook.available != null && outlook.available <= 0)) return "0 days";
+  if (outlook.days != null) return daysRemaining(outlook.days);
+  return outlook.coverageReason ? coverageReasons[outlook.coverageReason] : "Gathering history";
+}
 const stockViews = [["all", "All Stock"], ["in-stock", "In Stock"], ["attention", "Needs Attention"]] as const;
 const panel = "rounded-xl border border-border bg-card";
 
@@ -154,87 +173,80 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
     const matches = riceOnly ? isRiceGroup(item) : !category || item.category === category;
     return matches && (activeView !== "in-stock" || balances.get(item.id)?.some((stock) => stock.quantity > 0));
   }), query), () => true);
-  const summaryGroups = new Map<string, { title: string; members: PickerProduct[] }>();
-  const sections = visibleSections.flatMap((section) => {
-    const choices = section.choices.flatMap((choice) => {
-      const remaining = choice.filter((item) => {
-        if (item.group_id && forecast?.groups?.[item.group_id] && !isRiceGroup(item)) {
-          const group = summaryGroups.get(item.group_id) ?? { title: item.section, members: [] };
-          group.members.push(item);
-          summaryGroups.set(item.group_id, group);
-          return false;
-        }
-        return !attention || forecast?.products[item.id]?.attention;
-      });
-      return remaining.length ? [remaining] : [];
-    });
-    return choices.length ? [{ ...section, choices }] : [];
-  });
   function riskDate(item: PickerProduct) {
     const outlook = forecast?.products[item.id];
     return (outlook?.available === 0 || outlook?.days === 0 ? forecast?.today : outlook?.shortOn) ?? "9999";
   }
-  const grouped = [...summaryGroups].map(([groupId, group]) => {
-    const alerts = group.members.filter((item) => forecast?.products[item.id]?.attention)
-      .sort((a, b) => riskDate(a).localeCompare(riskDate(b)));
-    return { groupId, ...group, alerts };
-  }).filter(({ alerts }) => !attention || alerts.length);
-  if (attention) grouped.sort((a, b) => riskDate(a.alerts[0]).localeCompare(riskDate(b.alerts[0])));
-  const riceJumps = new Map<string, { key: string; order: number }>();
+
+  const sections = visibleSections.flatMap((section) => {
+    const summary = forecast?.groups?.[section.key];
+    const allMembers = section.choices.flat();
+    const alerts = allMembers.filter((item) => forecast?.products[item.id]?.attention);
+    const keepGroup = summary && !isRiceGroup(allMembers[0]);
+    const members = !attention || keepGroup ? allMembers : alerts;
+    if (!members.length || (attention && !alerts.length)) return [];
+    const firstRisk = alerts.map(riskDate).sort()[0] ?? "9999";
+    return [{ ...section, summary, members, firstRisk }];
+  });
+  if (attention) sections.sort((a, b) => a.firstRisk.localeCompare(b.firstRisk));
+
+  const riceJumps = new Map<string, { productId: string; order: number }>();
   if (riceOnly || category.toLowerCase() === "rice") {
-    for (const [index, section] of sections.entries()) {
-      const heading = riceHeadingSize(section.title);
-      if (heading) riceJumps.set(heading.label, { key: `stock-group-${index}`, order: heading.order });
-      for (const [choiceIndex, [item]] of section.choices.entries()) {
+    for (const { title, members } of sections) {
+      const heading = riceHeadingSize(title);
+      if (heading) riceJumps.set(heading.label, { productId: members[0].id, order: heading.order });
+      for (const item of members) {
         if (item.card_by !== "pack") continue;
-        const pack = riceSize(pickerCardLabel("pack", section.title, item));
-        if (pack && !riceJumps.has(pack.label)) riceJumps.set(pack.label, { key: `stock-group-${index}-${choiceIndex}`, order: pack.order });
+        const pack = riceSize(pickerCardLabel("pack", title, item));
+        if (pack && !riceJumps.has(pack.label)) riceJumps.set(pack.label, { productId: item.id, order: pack.order });
       }
     }
   }
 
+  function stockUnknown(item: PickerProduct) {
+    return forecast?.products[item.id]?.available === null && !balances.has(item.id);
+  }
+
   function itemStockLabel(item: PickerProduct) {
     const outlook = forecast?.products[item.id];
-    if (outlook?.available === null && !balances.has(item.id)) return "Stock unknown";
-    if (outlook?.available != null && outlook.available <= 0) return "Out of stock";
+    if (stockUnknown(item)) return "Stock unknown";
+    if (!outlook?.mixed && outlook?.available != null && outlook.available <= 0) return "Out of stock";
     return stockLabel(item, balances.get(item.id) ?? []);
   }
 
-  function subtotal(items: PickerProduct[]) {
-    const first = items[0];
-    if (!first) return null;
-    const unit = formatUnitLabel(first.unit, 1);
-    if (!items.every((item) => formatUnitLabel(item.unit, 1) === unit &&
-      item.pack_size === first.pack_size && item.pack_unit === first.pack_unit)) return "See variant quantities";
-    const amounts = items.map((item) => forecast?.products[item.id]?.available);
-    if (!amounts.every((amount) => typeof amount === "number")) return "Stock unknown";
-    const total = amounts.reduce((sum, amount) => sum + amount, 0);
-    return total > 0 ? groupStockLabel(items, total, first.unit) : "Out of stock";
-  }
-
-  function variantLabel(item: PickerProduct, mode: "brand" | "form" | "variant", peers: PickerProduct[]) {
-    if (mode === "brand" && item.form && peers.every((peer) => peer.id === item.id || peer.form !== item.form)) return item.form;
-    return mode === "variant" ? item.name : pickerVariantLabel(mode, item);
-  }
-
-  function itemRow(item: PickerProduct, label: string, hideMissingDays = false) {
+  function itemRow(item: PickerProduct, startOfGroup: boolean, groupCell: ReactNode, brandCell: ReactNode) {
     const outlook = forecast?.products[item.id];
-    const quantityLabel = itemStockLabel(item);
-    const daysLabel = outlook?.days == null ? (hideMissingDays ? "" : "Days left unavailable")
-      : outlook.days === 0 ? "" : outlook.days < 1 ? "Less than 1 day left"
-        : `~${Number(outlook.days.toFixed(1))} days left`;
-    const supplyLabel = outlook?.next && `${outlook.next.kind === "delivery" ? "Delivery" : "Batch ready"} ${forecastDate.format(new Date(outlook.next.day))}`;
-    return <button type="button" key={item.id} onClick={() => setSelected(item)}
-      aria-label={`${item.name}, ${quantityLabel}`}
-      className={stockColumns + " min-h-14 w-full border-b border-border py-2 pl-9 text-left hover:bg-muted focus-visible:bg-muted"}>
-      <span className="min-w-0 break-words text-lg font-medium">{label}</span>
-      <span className="max-w-[50vw] text-right">
-        <strong className="block text-xl leading-tight tabular-nums">{quantityLabel}</strong>
-        {outlook && (daysLabel || supplyLabel) && <span className="block text-sm text-muted-foreground">
-          {[daysLabel, supplyLabel].filter(Boolean).join(" · ")}
-        </span>}
-      </span>
-    </button>;
+    const available = itemStockLabel(item);
+    const formAndSize = stockVariantLabel(item, !stockUnknown(item) && available !== "Out of stock");
+    const days = itemCoverage(outlook);
+    const shortage = outlook?.shortOn && available !== "Out of stock"
+      ? "May run out " + (outlook.shortOn === forecast?.today ? "today" : forecastDate.format(new Date(outlook.shortOn)))
+      : "";
+    const supply = outlook?.next && [(outlook.next.kind === "delivery" ? "Delivery" : "Batch ready"),
+      forecastDate.format(new Date(outlook.next.day))].join(" ");
+
+    const cell = stockCell + " border-b border-border/60 group-hover/variant:bg-[var(--hq-soft)] group-focus-within/variant:bg-[var(--hq-soft)]"
+      + (startOfGroup ? " border-t-2 border-t-border" : "");
+
+    return <tr key={item.id} className="group/variant h-16 cursor-pointer" onClick={() => setSelected(item)}>
+      {groupCell}
+      {brandCell}
+      <td className={cell + " border-r border-border/60 text-base wrap-anywhere lg:text-lg"}>
+        <button id={"stock-row-" + item.id} type="button"
+          aria-label={["View details for " + item.name, available, days].join(", ")}
+          className="block min-h-12 w-full rounded-sm text-left leading-snug wrap-anywhere focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
+          {formAndSize}
+        </button>
+      </td>
+      <td className={cell + " border-r border-border/60 text-right text-lg font-semibold tabular-nums wrap-anywhere"}>{available}</td>
+      <td className={cell + " " + coverageText}>
+        <span>{days}</span>
+        {outlook?.attention && available !== "Out of stock" && <small className="block text-sm font-semibold text-amber-900 dark:text-amber-200">
+          {shortage || "Check stock or arrivals"}
+        </small>}
+        {supply && <small className="block text-sm">{supply}</small>}
+      </td>
+    </tr>;
   }
 
   function resetList() { if (list.current) list.current.scrollTop = 0; }
@@ -257,24 +269,24 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
         && <small className="block text-sm text-muted-foreground">{department}</small>}
     </button>;
   }
-  function jumpTo(key: string) {
-    const target = document.getElementById(key);
+  function jumpTo(productId: string) {
+    const target = document.getElementById("stock-row-" + productId)?.closest("tr");
     target?.scrollIntoView({ block: "start" });
-    target?.focus({ preventScroll: true });
+    target?.querySelector("button")?.focus({ preventScroll: true });
   }
 
-  return <main className="mx-auto flex min-h-dvh w-full max-w-[118rem] flex-col gap-4 p-4 lg:h-dvh lg:px-6">
-    <header className="flex flex-wrap items-center justify-between gap-3">
+  return <main className="mx-auto flex min-h-dvh w-full max-w-[118rem] flex-col gap-4 p-4 lg:h-dvh lg:px-8 lg:py-5">
+    <header className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
       <button type="button" className={stationSecondary} onClick={onHome}>← Home</button>
-      <h1 className="text-3xl font-semibold">{data ? `Stock at ${data.branch}` : "View Stock"}</h1>
+      <h1 className="text-center text-2xl font-semibold tracking-tight lg:text-4xl">{data ? `Stock at ${data.branch}` : "View Stock"}</h1>
       <button type="button" className={stationSecondary} disabled={loading} onClick={() => void refresh()}>
         {loading ? "Checking stock…" : "Refresh stock"}
       </button>
     </header>
     {error && <p role="alert" className={panel + " p-3"}>{error}{data && " Showing the last loaded stock."}</p>}
     {data ? <>
-      <div className="flex flex-wrap items-center gap-2">
-        <input className={stationControl + " min-w-48 flex-1 bg-card"} aria-label="Search stock" type="search"
+      <div className={panel + " flex flex-wrap items-center gap-2 p-2.5"}>
+        <input className={stationControl + " min-h-12 min-w-48 flex-1 bg-card lg:text-lg"} aria-label="Search stock" type="search"
           inputMode={stationScreen ? "none" : "search"} placeholder="Search product, brand, or size"
           value={query} onChange={(event) => filterQuery(event.target.value)} />
         <button type="button" className={stationSecondary} onClick={() => setKeyboard(true)}>Keyboard</button>
@@ -286,12 +298,12 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
         </div>
       </div>
       {riceJumps.size > 0 && <nav aria-label="Jump to rice size" className="flex flex-wrap gap-2">
-        {[...riceJumps].sort(([, a], [, b]) => b.order - a.order).map(([label, { key }]) =>
-          <button type="button" key={label} className={stationSecondary} onClick={() => jumpTo(key)}>{label}</button>)}
+        {[...riceJumps].sort(([, a], [, b]) => b.order - a.order).map(([label, { productId }]) =>
+          <button type="button" key={label} className={stationSecondary} onClick={() => jumpTo(productId)}>{label}</button>)}
       </nav>}
-      <div className="grid min-h-0 flex-1 gap-4 sm:grid-cols-[13rem_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 gap-4 sm:grid-cols-[12rem_minmax(0,1fr)] lg:grid-cols-[14rem_minmax(0,1fr)]">
         <aside aria-label="Stock categories" className={panel + " max-h-[35dvh] space-y-2 overflow-auto p-3 sm:max-h-none"}>
-          <h2 className="text-lg font-semibold">Categories</h2>
+          <h2 className="px-3 pb-1 text-lg font-semibold">Categories</h2>
           <div className="grid gap-1">
             {categoryButton("")}
             {riceShortcut && <button type="button" className={filtersButton} aria-pressed={riceOnly}
@@ -302,76 +314,77 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
             {categoryNames.filter((name) => !pinned.includes(name)).map(categoryButton)}
           </div>}
         </aside>
-        <section aria-label="Product balances" className={panel + " flex min-h-0 flex-col"}>
-          <header className={stockColumns + " border-b border-border py-3 text-lg font-semibold"}>
-            <h2>Product</h2><span className="text-right">Available</span>
-          </header>
-          <div ref={list} className="min-h-0 overflow-auto">
-            {grouped.map(({ groupId, title, members, alerts }) => {
-              const summary = forecast?.groups?.[groupId];
-              const allMembers = productsByGroup.get(groupId) ?? members;
-              const urgent = alerts[0];
-              const outlook = urgent && forecast?.products[urgent.id];
-              const qualifier = duplicateTitles.has(title)
-                ? [allMembers[0].department, allMembers[0].category].filter(Boolean).join(" / ") : "";
-              const groupQuantity = summary?.totalState === "out" ? "Out of stock"
-                : summary?.available != null ? groupStockLabel(allMembers, summary.available, summary.unit)
-                  : summary?.totalState === "variants" ? "See variant quantities" : "Stock unknown";
-              const missingDays = members.every((item) => forecast?.products[item.id]?.days == null);
-              const breakdown = new Map<string, PickerProduct[]>();
-              const breakdownLabel = (item: PickerProduct) => summary?.breakdown === "brand" ? item.brand || "Unbranded"
-                : summary?.breakdown === "form" ? item.form || "" : "";
-              for (const item of members) {
-                const label = breakdownLabel(item);
-                const items = breakdown.get(label) ?? [];
-                items.push(item);
-                breakdown.set(label, items);
-              }
-              return <details key={groupId} open={query.trim() ? true : undefined} className="group border-b border-border">
-                <summary className={stockColumns + " min-h-14 cursor-pointer list-none py-2.5 group-open:bg-[var(--hq-soft)] [&::-webkit-details-marker]:hidden"}>
-                  <span className="min-w-0">
-                    <span aria-hidden="true" className="mr-2 inline-block group-open:rotate-90">▸</span>
-                    <strong className="text-xl">{title}</strong>
-                    {qualifier && <span className="ml-2 text-sm text-muted-foreground">{qualifier}</span>}
-                    {urgent && <span className="block pl-5 text-base font-medium text-amber-800 dark:text-amber-300">
-                      {urgent.name} · {outlook?.available === 0 || outlook?.days === 0 ? "Out of stock" : outlook?.shortOn
-                        ? `May run out ${outlook.shortOn === forecast?.today ? "today" : forecastDate.format(new Date(outlook.shortOn))}`
-                        : "Needs attention"}
-                      {alerts.length > 1 && ` · ${alerts.length - 1} more`}
+        <section aria-label="Product balances" className={panel + " min-h-0 min-w-0 overflow-hidden"}>
+          <div ref={list} className="h-full max-h-[66dvh] overflow-auto scroll-pt-16 [--stock-header-height:3.5rem] lg:max-h-none"
+            tabIndex={0} aria-label="Scroll stock table" role="region">
+            <table className="w-full min-w-[50rem] table-fixed border-separate border-spacing-0 text-left">
+              <caption className="sr-only">Available stock and estimated days left by product variant</caption>
+              <colgroup>
+                <col className="w-[20%]" /><col className="w-[16%]" /><col className="w-[26%]" />
+                <col className="w-[20%]" /><col className="w-[18%]" />
+              </colgroup>
+              <thead className="sticky top-0 z-10 bg-[var(--hq-soft)] text-base font-semibold lg:text-lg">
+                <tr className="h-[var(--stock-header-height)]">
+                  {["Product", "Brand", "Form / Size", "Available", "Days Left"].map((label, index) =>
+                    <th key={label} scope="col" className={stockCell + " border-b border-border " + (index >= 3 ? "text-right" : "")}>{label}</th>)}
+                </tr>
+              </thead>
+              {sections.map(({ key, title, members, summary }, groupIndex) => {
+                const allMembers = productsByGroup.get(key) ?? members;
+                const qualifier = duplicateTitles.has(title)
+                  ? [allMembers[0].department, allMembers[0].category].filter(Boolean).join(" / ") : "";
+                const fullGroup = allMembers.length > 1 && members.length === allMembers.length;
+                const groupStock = fullGroup && summary?.totalState === "known" && summary.available != null
+                  ? groupStockLabel(allMembers, summary.available, summary.unit) : "";
+                const unknownCount = fullGroup && !groupStock
+                  ? allMembers.filter(stockUnknown).length : 0;
+                const missingStock = unknownCount === 1 ? "1 variant needs checking" : unknownCount + " variants need checking";
+                const brands = new Map<string, PickerProduct[]>();
+                for (const item of members) {
+                  const brandKey = item.brand?.trim().toLowerCase() ?? "";
+                  const variants = brands.get(brandKey) ?? [];
+                  variants.push(item);
+                  brands.set(brandKey, variants);
+                }
+                const groupCell = <th scope="rowgroup" rowSpan={members.length}
+                  onClick={(event) => event.stopPropagation()}
+                  className={"cursor-default border-r border-b border-border/70 p-0 text-left align-top" +
+                    (groupIndex > 0 ? " border-t-2 border-t-border" : "")}>
+                  <div className="sticky top-[var(--stock-header-height)] px-4 py-3 wrap-anywhere lg:px-5">
+                    <span className="block text-base font-bold leading-snug lg:text-lg">{title}</span>
+                    {qualifier && <span className="mt-0.5 block text-sm font-medium text-muted-foreground">{qualifier}</span>}
+                    {groupStock && <span className="mt-0.5 block text-sm font-medium text-muted-foreground">{groupStock} total</span>}
+                    {unknownCount > 0 && <span className="mt-0.5 block text-sm font-medium text-muted-foreground">
+                      {summary?.totalState === "unknown" && "Total pending · "}{missingStock}
                     </span>}
-                  </span>
-                  <span className="text-right">
-                    <strong className="block text-xl tabular-nums">{groupQuantity}</strong>
-                    {summary?.days != null && <small className="text-sm text-muted-foreground">~{counted.format(summary.days)} days on hand</small>}
-                  </span>
-                </summary>
-                {missingDays && <p className="px-4 py-2 text-sm text-muted-foreground">Days left unavailable for this group</p>}
-                {[...breakdown].map(([label, items]) => {
-                  const peers = allMembers.filter((item) => breakdownLabel(item) === label);
-                  return <div key={label}>
-                    {label && <h4 className={stockColumns + " border-b border-border bg-muted/40 py-2 font-semibold"}>
-                      <span>{label}</span>
-                      <span className="text-right tabular-nums">{subtotal(peers)}</span>
-                    </h4>}
-                    {items.map((item) => itemRow(item, variantLabel(item, summary?.breakdown ?? "variant", peers), missingDays))}
-                  </div>;
-                })}
-              </details>;
-            })}
-            {sections.map((section, index) => <section key={section.key}>
-              <h3 className="border-b border-border bg-[var(--hq-soft)] px-4 py-2 text-lg font-semibold"
-                id={`stock-group-${index}`} tabIndex={-1}>{section.title}</h3>
-              {section.choices.map((choice, choiceIndex) => {
-                const first = choice[0];
-                const subgroup = first.card_by && first.card_by !== "item" ? pickerCardLabel(first.card_by, section.title, first) : "";
-                return <div key={first.id}>
-                  {subgroup && <h4 className="border-b border-border px-4 py-2 font-semibold"
-                    id={`stock-group-${index}-${choiceIndex}`} tabIndex={-1}>{subgroup}</h4>}
-                  {choice.map((item) => itemRow(item, item.card_by ? pickerVariantLabel(item.card_by, item) : item.name))}
-                </div>;
+                  </div>
+                </th>;
+                return <tbody key={key} className={groupIndex % 2 === 0 ? "bg-card" : "bg-muted/35"}>
+                  {[...brands.values()].flatMap((variants, brandIndex) => {
+                    const firstInGroup = brandIndex === 0;
+                    const brand = variants[0].brand?.trim();
+                    const brandCell = <td rowSpan={variants.length}
+                      onClick={(event) => { if (variants.length > 1) event.stopPropagation(); }}
+                      className={"border-r border-b border-border/60 p-0 align-top"
+                        + (variants.length > 1 ? " cursor-default" : " group-hover/variant:bg-[var(--hq-soft)] group-focus-within/variant:bg-[var(--hq-soft)]")
+                        + (firstInGroup && groupIndex > 0 ? " border-t-2 border-t-border" : "")}>
+                      <div className={"sticky top-[var(--stock-header-height)] px-4 py-3 text-base leading-snug wrap-anywhere lg:px-5 lg:text-lg"
+                        + (!brand ? " text-muted-foreground" : variants.length > 1 ? " font-semibold" : "")}>
+                        {brand || "No brand"}
+                      </div>
+                    </td>;
+                    return variants.map((item, index) => itemRow(item,
+                      firstInGroup && index === 0 && groupIndex > 0,
+                      firstInGroup && index === 0 ? groupCell : null,
+                      index === 0 ? brandCell : null));
+                  })}
+                </tbody>;
               })}
-            </section>)}
-            {!grouped.length && !sections.length && <p role="status" className="p-4">No products match your filters.</p>}
+              {!sections.length && <tbody><tr><td colSpan={5} className="p-5">
+                <p role="status">{attention && !query.trim() && !category && !riceOnly
+                  ? "No stock needs attention right now." : "No products match your filters."}</p>
+              </td></tr></tbody>}
+            </table>
           </div>
         </section>
       </div>
