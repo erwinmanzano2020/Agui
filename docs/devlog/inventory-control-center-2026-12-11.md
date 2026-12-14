@@ -160,3 +160,7 @@ ICC Home reopens the latest saved dispatch from the paired device. Movement Hist
 The paired Stock screen aligns Product, Available and Days Left. It shows where usage history is still building, where usage is stale or zero, and where staff should open variants for their separate coverage estimates. This uses the current forecast calculation and branch scope.
 
 Local smoke checklist. Open the paired ICC Home and reprint a saved dispatch. Match the reference, timestamp, destination, handoff and counting units with the release. Repeat from a signed-in Movement History entry and verify stock and release counts are unchanged. Try a new paired device and confirm that it has no receipt to print. On View Stock, expand a product group and check availability, individual coverage and the Needs Attention filter at landscape touchscreen size.
+
+### Paired View Stock table
+
+The default stock view shows every matching variant in a five-column table. Shaded product cells retain group context while scrolling, and the header stays visible inside the stock list. A full row opens the existing item details. Compatible totals are shown only when the full group is visible. Individual forecast states, confirmed arrivals, existing stock filters and Rice shortcuts use the same branch snapshot as before.
