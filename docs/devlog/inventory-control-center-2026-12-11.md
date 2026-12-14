@@ -148,3 +148,7 @@ Local verification passed for a shortage before a later batch, an earlier delive
 Group totals and variant balances align under Available. Groups without a reliable total show the reason. Repeated product group names show their catalog context, and expanded brand rows show comparable subtotals and shorter variant labels. The stock view buttons are mutually exclusive so Needs Attention includes out-of-stock products. The paired forecast adds display states and known quantities for the same validated device branch. Existing balance and movement records are used as stored.
 
 Local SQL checks passed for unknown stock, incompatible pack sizes, and a complete compatible total. The 1920 × 1080 touch browser verified the aligned Available column, the compact Boneless breakdown, and switching between all three stock views.
+
+### Processing release review
+
+Saved custom batches keep both product pickers open to eligible inventory items. Planning validates batch confirmations against the output choices captured when the batch started. Catalog edits preserve the effective output eligibility of unstarted schedules, including when a manual link replaces a group and form match in the same save.

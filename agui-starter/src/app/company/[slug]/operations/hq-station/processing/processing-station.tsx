@@ -114,8 +114,9 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
   const branchNames = new Map(data.branches.map((item) => [item.id, item.name]));
   const template = data.templates.find((item) => item.id === draft?.template);
   const batch = data.work.find((item) => item.id === draft?.id);
-  const allowedOutputs = batch?.allowedOutputs ?? template?.outputs ?? (template ? [template.output] : undefined);
-  const allowedMaterials = batch?.allowedMaterials ?? template?.materials;
+  const allowedOutputs = (batch?.template ? batch.allowedOutputs : undefined)
+    ?? template?.outputs ?? (template ? [template.output] : undefined);
+  const allowedMaterials = (batch?.template ? batch.allowedMaterials : undefined) ?? template?.materials;
   const ongoing = data.work.filter((item) => item.status === "open");
   const hasReady = Boolean(batch?.events.some((event) => event.lines.some((line) => line.kind === "ready")));
   const held = new Map(batch?.held.map((line) => [line.product, { quantity: line.quantity, unit: line.unit }]) ?? []);

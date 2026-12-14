@@ -17,6 +17,9 @@ declare
   data jsonb;
   paired_session text;
   brand_template uuid;
+  rule_template uuid;
+  rule_schedule uuid:=gen_random_uuid();
+  confirmation uuid:=gen_random_uuid();
   brand_batch uuid:=gen_random_uuid();
   display_group uuid:=gen_random_uuid();
 begin
@@ -131,6 +134,37 @@ begin
     '[{"name":"Local test processor"}]'::jsonb,'Prep','');
   perform public.operations_change_processing_work(h,brand_batch,gen_random_uuid(),hq,brand_template,'',4,'ready','[]',
     jsonb_build_array(jsonb_build_object('product',linked_output,'entries','{"base":"1"}'::jsonb)),
+    '[{"name":"Local test processor"}]'::jsonb,'Prep','');
+
+  perform public.operations_confirm_planning_supply(h,hq,linked_output,confirmation,'batch',today,2,'',scheduled);
+  if not exists(select 1 from operations_internal.planning_confirmed_supply s
+    where (s.house_id,s.id,s.product_id)=(h,confirmation,linked_output)) then
+    raise exception 'Planning could not confirm an output captured by the batch';
+  end if;
+  begin
+    perform public.operations_confirm_planning_supply(h,hq,raw,gen_random_uuid(),'batch',today,2,'',scheduled);
+    raise exception 'Planning accepted an ineligible batch output';
+  exception when check_violation then
+    if sqlerrm <> 'Choose an eligible output for this batch.' then raise; end if;
+  end;
+
+  update operations_internal.catalog_variants set form='Finished' where house_id=h and product_id in (initial_output,linked_output);
+  rule_template:=public.operations_create_processing_template_rules(
+    h,'QA Rule Output',initial_output,array[raw],array['Prep'],null,true,false,null,null
+  );
+  perform public.operations_schedule_processing(h,rule_schedule,hq,rule_template,linked_output,today,today+3,5);
+  begin
+    update operations_internal.catalog_variants set form='Other' where (house_id,product_id)=(h,linked_output);
+    set constraints operations_internal.check_scheduled_output_after_catalog_edit immediate;
+    raise exception 'Catalog removed a rule-derived output needed by a scheduled batch';
+  exception when invalid_parameter_value then
+    if sqlerrm <> 'This output is needed by a scheduled batch.' then raise; end if;
+  end;
+  update operations_internal.catalog_variants set form='Other' where (house_id,product_id)=(h,linked_output);
+  perform operations_internal.save_product_template_links(h,linked_output,jsonb_build_object(rule_template::text,'output'));
+  set constraints operations_internal.check_scheduled_output_after_catalog_edit immediate;
+  perform public.operations_change_processing_work(h,rule_schedule,gen_random_uuid(),hq,rule_template,'',0,'progress',
+    jsonb_build_array(jsonb_build_object('product',raw,'entries','{"base":"1"}'::jsonb)),'[]',
     '[{"name":"Local test processor"}]'::jsonb,'Prep','');
 
   insert into operations_internal.planning_daily_usage(house_id,branch_id,product_id,business_date,unit,quantity,recorded_by)
