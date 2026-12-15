@@ -40,6 +40,8 @@ export default async function Products({ params, searchParams }: {
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-semibold">Manage products</h1>
       <div className="flex flex-wrap gap-2">
+        <Link href={inventory + "/products/bulk"} className={stationSecondary}>Bulk edit</Link>
+        <Link href={inventory + "/products/options"} className={stationSecondary}>Product options</Link>
         <Link href={`${inventory}/products/upload`} className={`inline-flex items-center ${stationSecondary}`}>Upload products</Link>
         <Link href={`${inventory}/products/new`} className={`inline-flex items-center ${stationPrimary} !text-[color:hsl(var(--bg-hsl))]`}>Add product</Link>
       </div>
@@ -69,6 +71,8 @@ export default async function Products({ params, searchParams }: {
         </div>
         <div className="flex flex-wrap gap-2">
           {!product.archived && <Link href={`${inventory}/products/${product.id}/edit`} className={stationSecondary} aria-label={`Edit ${product.name}`}>Edit</Link>}
+          {!product.archived && <Link href={inventory + "/products/new?copy=" + product.id} className={stationSecondary}
+            aria-label={"Duplicate settings for " + product.name}>Duplicate settings</Link>}
           <ProductLifecycle key={product.archived ? "archived" : "active"} slug={slug} product={product} />
         </div>
       </li>)}

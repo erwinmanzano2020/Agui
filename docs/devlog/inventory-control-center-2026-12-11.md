@@ -194,3 +194,11 @@ The paired submission records the employee name and ID, device, and paired branc
 **Recent movements** opens in the station and lists up to ten native records for the selected catalog item at the paired branch. The existing latest result remains available and the RPC adds a recent list. Archive imports and cross-branch history remain in signed-in full history. This work uses the existing manager permissions and is local to ICC.
 
 Rollback SQL verification covers branch and tenant isolation, permission, PIN, revoked devices, stale amounts, zero and compound counts, pending review, idempotence, and the existing signed-in count flow.
+
+### Manage Products catalog standardization
+
+Owners and inventory managers can add reusable Units, Departments, Categories, Brands, and Forms / Sizes in Product options. Current labels remain available. Categories follow the selected department. Add and Edit share the dropdowns. Counting conversions remain on the individual product. Duplicate settings prefills a new product draft with its catalog and counting configuration. A new SKU, stock history, and explicit processing-template links are managed independently.
+
+Bulk edit lets managers filter by group and review changed fields before submitting one atomic save of up to 100 rows. The existing product editor validates the saved version and enforces duplicate and unit rules. Any invalid row cancels the entire batch. Base units stay locked in ordinary edits.
+
+VVS Aurora Sliced #3 is a separately approved zero-stock unit correction. The original physical count remains 0 pieces, and the audited catalog now uses Box. If an approved zero count exists, planning carries that zero forward under the corrected label. The private correction rejects existing stock movements, opening records, pending counts, supply plans, or active processing references that require a separate migration.

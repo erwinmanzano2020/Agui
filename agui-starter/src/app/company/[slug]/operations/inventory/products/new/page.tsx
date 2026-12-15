@@ -3,29 +3,44 @@ import { notFound } from "next/navigation";
 import { requireAuth } from "@/lib/auth/require-auth";
 import { loadBusinessBySlug } from "@/lib/workspaces/server";
 import { ProductForm } from "./product-form";
-import type { CatalogGroup } from "../../../types";
+import { catalogOptions } from "../catalog-options";
+import { stationControl, stationSecondary } from "../../../station-controls";
+import type { Database } from "@/lib/db.types";
+import type { CatalogGroup, PickerSettings } from "../../../types";
 
 export const dynamic = "force-dynamic";
 
 export default async function AddProduct({ params, searchParams }: {
-  params: Promise<{ slug: string }>; searchParams: Promise<{ group?: string }>;
+  params: Promise<{ slug: string }>; searchParams: Promise<{ group?: string; copy?: string }>;
 }) {
   const { slug } = await params;
-  const { group } = await searchParams;
+  const { group, copy } = await searchParams;
   const inventory = `/company/${slug}/operations/inventory`;
   const { supabase } = await requireAuth(`${inventory}/products/new`);
   const house = await loadBusinessBySlug(slug);
   if (!house) notFound();
 
-  const { data, error } = await supabase.rpc("operations_get_catalog_groups", { p_house: house.id });
-  if (error?.code === "42501") notFound();
-  if (error || !data) throw new Error("Could not open product setup.");
-  const [templateChoices, summaries] = await Promise.all([
-    supabase.rpc("operations_product_template_choices", { p_house: house.id, p_product: null }),
-    supabase.rpc("operations_planning_groups", { p_house: house.id }),
+  const scope = { p_house: house.id };
+  const [groupList, catalog, lifecycle, choices, templateChoices, summaries] = await Promise.all([
+    supabase.rpc("operations_get_catalog_groups", scope),
+    supabase.rpc("operations_get_picker_settings", scope),
+    supabase.rpc("operations_product_lifecycle", scope),
+    supabase.rpc("operations_catalog_choices", scope),
+    supabase.rpc("operations_product_template_choices", { ...scope, p_product: null }),
+    supabase.rpc("operations_planning_groups", scope),
   ]);
-  if (templateChoices.error || !templateChoices.data) throw new Error("Could not load processing templates.");
-  const groups = data as CatalogGroup[];
+  if ([groupList, catalog, lifecycle, choices].some((item) => item.error?.code === "42501")) notFound();
+  if (!groupList.data || !catalog.data || !lifecycle.data || !choices.data || !templateChoices.data) {
+    throw new Error("Could not open product setup.");
+  }
+  const groups = groupList.data as CatalogGroup[];
+  const lifecycleRows: Database["public"]["Functions"]["operations_product_lifecycle"]["Returns"] = lifecycle.data;
+  const activeIds = new Set(lifecycleRows.filter((item) => !item.archived).map((item) => item.id));
+  const active = (catalog.data as PickerSettings[]).filter((item) => activeIds.has(item.id));
+  const duplicate = active.find((item) => item.id === copy);
+  if (copy && !duplicate) notFound();
+  const originalSetup = duplicate ? await supabase.rpc("operations_product_template_choices", { ...scope, p_product: duplicate.id }) : null;
+  if (originalSetup?.error) throw new Error("Could not load the source product settings.");
 
   return (
     <main className="mx-auto max-w-5xl space-y-5 py-6 font-sans">
@@ -33,7 +48,20 @@ export default async function AddProduct({ params, searchParams }: {
         <p className="text-sm">{house.brand_name || house.name} · Inventory</p>
         <h1 className="text-2xl font-semibold">Add product</h1>
       </header>
-      <ProductForm slug={slug} productId={randomUUID()} inventory={inventory} groups={groups} templates={templateChoices.data.templates} supplyMethod={templateChoices.data.source} stockSummaries={summaries.data ?? []} initialGroup={groups.find((item) => item.id === group)} />
+      <form className="flex flex-wrap items-end gap-3 rounded-xl border border-border p-4"
+        action={inventory + "/products/new"}>
+        <label className="min-w-44 flex-1 text-sm font-medium">Copy settings from a product
+          <select className={stationControl} name="copy" defaultValue={duplicate?.id ?? ""}>
+            <option value="">Choose an existing product</option>
+            {active.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+        <button className={stationSecondary}>Duplicate settings</button>
+      </form>
+      <ProductForm key={duplicate?.id ?? group ?? ""} slug={slug} productId={randomUUID()} inventory={inventory} groups={groups}
+        templates={templateChoices.data.templates} supplyMethod={originalSetup?.data?.source ?? templateChoices.data.source}
+        stockSummaries={summaries.data ?? []} initialGroup={groups.find((item) => item.id === (duplicate?.group_id ?? group))}
+        duplicate={duplicate} options={catalogOptions(choices.data, groups, active)} />
     </main>
   );
 }
