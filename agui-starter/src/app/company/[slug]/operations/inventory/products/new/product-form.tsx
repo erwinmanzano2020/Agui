@@ -1,44 +1,48 @@
 "use client";
 
-import type { PlanningGroup } from "@/lib/db.types";
+import type { CatalogChoice, PlanningGroup } from "@/lib/db.types";
 import type { ProductSupplyMethod, ProductTemplateChoice } from "@/lib/operations-processing.types";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useRef, useState } from "react";
 import { cardModes, formSizeLabel, pickerCardLabel, pickerVariantLabel, resolveCountingUnits, suggestedVariantName, type CountingUnitDraft } from "../../../catalog-guide";
 import { stationControl, stationPrimary, stationSecondary } from "../../../station-dialog";
 import type { CardMode, CatalogGroup, PickerSettings } from "../../../types";
+import { choicesFor, optionValues } from "../catalog-options";
 import { saveProduct, updateProductGroup } from "./actions";
 
 const card = "space-y-3 rounded-xl border border-border p-4";
 const field = "block min-w-0 space-y-1 text-sm font-medium";
 const optionModes = cardModes.map(({ value, label }) => <option key={value} value={value}>{label}</option>);
 
-export function ProductForm({ slug, productId, inventory, groups, initialGroup, product, templates, supplyMethod, stockSummaries }: {
+export function ProductForm({ slug, productId, inventory, groups, initialGroup, product, duplicate, options, templates, supplyMethod, stockSummaries }: {
   templates: ProductTemplateChoice[]; supplyMethod: ProductSupplyMethod | null; stockSummaries: PlanningGroup[];
   slug: string; productId: string; inventory: string; groups: CatalogGroup[]; initialGroup?: CatalogGroup;
-  product?: PickerSettings;
+  product?: PickerSettings; duplicate?: PickerSettings; options: CatalogChoice[];
 }) {
+  const source = product ?? duplicate;
+  const router = useRouter();
   const [state, action, pending] = useActionState(saveProduct.bind(null, slug, productId, product?.edit_version ?? null), {});
   const [groupId, setGroupId] = useState(initialGroup?.id ?? "");
   const [newGroup, setNewGroup] = useState({
-    department: "", category: product?.category ?? "", group: product?.section ?? "",
+    department: "", category: source?.category ?? "", group: source?.section ?? "",
   });
   const summaryConfig = stockSummaries.find((item) => item.id === groupId);
   const [variant, setVariant] = useState({
-    brand: product?.brand ?? "", form: product?.form ?? "", pack_format: product?.pack_format ?? "",
-    pack_size: product?.pack_size ?? "", pack_unit: product?.pack_unit ?? "",
+    brand: source?.brand ?? "", form: source?.form ?? "", pack_format: source?.pack_format ?? "",
+    pack_size: source?.pack_size ?? "", pack_unit: source?.pack_unit ?? "",
   });
   const [mode, setMode] = useState<CardMode>(initialGroup?.card_by ?? "item");
   const [savedModes, setSavedModes] = useState<Record<string, CardMode>>({});
   const [groupSave, setGroupSave] = useState({ pending: false, message: "", error: false });
   const [name, setName] = useState(product?.name ?? "");
   const [sku, setSku] = useState(product?.sku ?? "");
-  const [stockUnit, setStockUnit] = useState(product?.base_unit ?? "piece");
-  const [whole, setWhole] = useState(product?.base_whole ?? true);
-  const [rows, setRows] = useState<CountingUnitDraft[]>(() => product?.units.map((unit, index) => ({
+  const [stockUnit, setStockUnit] = useState(source?.base_unit ?? "Piece");
+  const [whole, setWhole] = useState(source?.base_whole ?? true);
+  const [rows, setRows] = useState<CountingUnitDraft[]>(() => source?.units.map((unit, index) => ({
     id: String(index + 1), label: unit.label, amount: unit.factor, of: "stock", whole: unit.whole,
   })) ?? []);
-  const nextUnit = useRef(product?.units.length ?? 0);
+  const nextUnit = useRef(source?.units.length ?? 0);
   const group = groups.find((item) => item.id === groupId);
   const groupName = group?.name ?? newGroup.group.trim();
   const category = group?.category ?? newGroup.category.trim();
@@ -50,8 +54,11 @@ export function ProductForm({ slug, productId, inventory, groups, initialGroup, 
   const { units, error: unitError } = resolveCountingUnits(stockUnit, whole, savedRows);
   const loose = variant.pack_format.trim().toLowerCase() === "loose";
   const cardLabel = pickerCardLabel(mode, groupName, variant);
-  const departments = [...new Set(groups.map((item) => item.department).filter(Boolean))];
-  const categories = [...new Set(groups.filter((item) => !department || item.department === department).map((item) => item.category))];
+  const departments = choicesFor(options, "department", "", newGroup.department);
+  const categories = choicesFor(options, "category", department, newGroup.category);
+  const unitChoices = choicesFor(options, "unit");
+  const brandChoices = choicesFor(options, "brand", "", variant.brand);
+  const formChoices = choicesFor(options, "form", "", variant.form);
 
   function selectGroup(id: string) {
     setGroupId(id);
@@ -87,6 +94,11 @@ export function ProductForm({ slug, productId, inventory, groups, initialGroup, 
   return <form action={action} className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,0.6fr)]">
     <div className="min-w-0 space-y-4">
       {state.error && <p role="alert" className="rounded-lg border border-border p-3 text-red-700 dark:text-red-300">{state.error}</p>}
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        {duplicate && <p>Settings copied from <strong>{duplicate.name}</strong>. Choose a name or brand for this new product.</p>}
+        <Link href={inventory + "/products/options"} target="_blank" rel="noopener" className="underline">Manage product options</Link>
+        <button type="button" className="min-h-10 underline" onClick={() => router.refresh()}>Refresh options</button>
+      </div>
       <fieldset disabled={pending || groupSave.pending} className={card}>
         <legend className="px-1 font-semibold">1. Where it belongs</legend>
         <label className={field}>Product group
@@ -99,15 +111,19 @@ export function ProductForm({ slug, productId, inventory, groups, initialGroup, 
         </label>
         {group ? <input type="hidden" name="group_name" value={group.name} /> : <>
           <label className={field}>Department (optional)
-            <input name="department" className={stationControl} list="catalog-departments" value={newGroup.department} maxLength={80}
-              placeholder="e.g. Grocery or Meat" onChange={(event) => setNewGroup({ ...newGroup, department: event.target.value })} />
-            <datalist id="catalog-departments">{departments.map((value) => <option key={value} value={value} />)}</datalist>
+            <select name="department" className={stationControl} value={newGroup.department}
+              onChange={(event) => setNewGroup({ ...newGroup, department: event.target.value, category: "" })}>
+              <option value="">No department</option>
+              {departments.map((value) => <option key={value}>{value}</option>)}
+            </select>
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className={field}>Category
-              <input name="category" className={stationControl} list="catalog-categories" value={newGroup.category} maxLength={80}
-                placeholder="e.g. Grains & Beans" required onChange={(event) => setNewGroup({ ...newGroup, category: event.target.value })} />
-              <datalist id="catalog-categories">{categories.map((value) => <option key={value} value={value} />)}</datalist>
+              <select name="category" className={stationControl} value={newGroup.category} required
+                onChange={(event) => setNewGroup({ ...newGroup, category: event.target.value })}>
+                <option value="">Select a category</option>
+                {categories.map((value) => <option key={value}>{value}</option>)}
+              </select>
             </label>
             <label className={field}>New group name
               <input name="group" className={stationControl} value={newGroup.group} maxLength={80}
@@ -129,24 +145,33 @@ export function ProductForm({ slug, productId, inventory, groups, initialGroup, 
       <fieldset disabled={pending} className={card}>
         <legend className="px-1 font-semibold">2. Identify this variant</legend>
         <div className="grid gap-3 sm:grid-cols-2">
-          {([
-            ["brand","Brand","e.g. Tender Juicy (blank for no brand)",80],
-            ["form","Form / variety / grade","e.g. Sliced #5, Jasmine, or Medium",80],
-            ["pack_format","Pack format","e.g. Sack, Pack, or Loose",30],
-          ] as const).map(([key,label,placeholder,maxLength]) => (
-            <label key={key} className={field}>{label}
-              <input name={key} className={stationControl} value={variant[key]} maxLength={maxLength} placeholder={placeholder}
-                onChange={(event) => editVariant(key,event.target.value)} />
-            </label>
-          ))}
+          <label className={field}>Brand
+            <select name="brand" className={stationControl} value={variant.brand} onChange={(event) => editVariant("brand", event.target.value)}>
+              <option value="">Unbranded</option>
+              {brandChoices.map((value) => <option key={value}>{value}</option>)}
+            </select>
+          </label>
+          <label className={field}>Form / Size
+            <select name="form" className={stationControl} value={variant.form} onChange={(event) => editVariant("form", event.target.value)}>
+              <option value="">Standard</option>
+              {formChoices.map((value) => <option key={value}>{value}</option>)}
+            </select>
+          </label>
+          <label className={field}>Pack format
+            <input name="pack_format" className={stationControl} value={variant.pack_format} maxLength={30}
+              placeholder="e.g. Sack, Pack, or Loose" onChange={(event) => editVariant("pack_format", event.target.value)} />
+          </label>
           {!loose && <div className="grid grid-cols-[2fr_1fr] gap-2">
             <label className={field}>Pack size
               <input name="pack_size" className={stationControl} inputMode="decimal" value={variant.pack_size} maxLength={11}
                 placeholder="e.g. 25" onChange={(event) => editVariant("pack_size",event.target.value)} />
             </label>
             <label className={field}>Size unit
-              <input name="pack_unit" className={stationControl} value={variant.pack_unit} maxLength={15}
-                placeholder="e.g. kg" onChange={(event) => editVariant("pack_unit",event.target.value)} />
+              <select name="pack_unit" className={stationControl} value={variant.pack_unit}
+                onChange={(event) => editVariant("pack_unit",event.target.value)}>
+                <option value="">Select unit</option>
+                {optionValues(unitChoices.filter((unit) => unit.length <= 15), variant.pack_unit, true).map((value) => <option key={value}>{value}</option>)}
+              </select>
             </label>
           </div>}
         </div>
@@ -166,8 +191,10 @@ export function ProductForm({ slug, productId, inventory, groups, initialGroup, 
       <fieldset disabled={pending} className={card}>
         <legend className="px-1 font-semibold">3. How you count it</legend>
         <label className={field}>Stock unit
-          <input name="unit" value={stockUnit} maxLength={30} placeholder="e.g. piece, sack, or kg" className={stationControl} readOnly={Boolean(product)}
-            required onChange={(event) => setStockUnit(event.target.value)} />
+          {product ? <input name="unit" value={stockUnit} className={stationControl} readOnly /> :
+            <select name="unit" className={stationControl} value={stockUnit} required onChange={(event) => setStockUnit(event.target.value)}>
+              {optionValues(unitChoices, stockUnit, true).map((value) => <option key={value}>{value}</option>)}
+            </select>}
         </label>
         {product && <p className="text-sm">Stock unit is fixed. You can add or change how staff count packs and cases below.</p>}
         <label className="flex min-h-10 items-center gap-2 text-sm">
@@ -179,7 +206,10 @@ export function ProductForm({ slug, productId, inventory, groups, initialGroup, 
         {rows.map((row, index) => <div key={row.id} className="space-y-2 rounded-lg border border-border p-3">
           <div className="grid gap-2 sm:grid-cols-3">
             <label className={field}>Unit {index + 1} name
-              <input className={stationControl} value={row.label} maxLength={30} placeholder="e.g. Tray" onChange={(event) => editUnit(row.id,{ label: event.target.value })} />
+              <select className={stationControl} value={row.label} onChange={(event) => editUnit(row.id,{ label: event.target.value })}>
+                <option value="">Select a unit</option>
+                {optionValues(unitChoices, row.label, true).map((value) => <option key={value}>{value}</option>)}
+              </select>
             </label>
             <label className={field}>Contains
               <input className={stationControl} value={row.amount} inputMode="decimal" placeholder="e.g. 30" onChange={(event) => editUnit(row.id,{ amount: event.target.value })} />

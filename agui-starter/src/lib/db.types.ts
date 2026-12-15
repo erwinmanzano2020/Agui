@@ -30,6 +30,15 @@ export type PlanningSupply = {
   id: string; kind: "delivery" | "batch"; day: string; label: string;
   quantity: number; unit: string; matchesUnit: boolean; scheduled?: boolean; batch?: string | null;
 };
+export type CatalogChoice = {
+  kind: "unit" | "department" | "category" | "brand" | "form"; parent: string; label: string;
+};
+
+export type CatalogBulkRow = {
+  id: string; version: string; name: string; sku: string; group_id: string; brand: string;
+  form: string; pack_format: string; pack_size: string; pack_unit: string;
+};
+
 export type PlanningProduct = {
   id: string; name: string; sku: string | null; unit: string; available: number | null;
   mixed: boolean; dailyUse: number | null; usageDays: number; activeDays?: number; usageRecent?: boolean; historyModel?: "recent" | "weekly" | "four-week" | "yearly" | null; supply: PlanningSupply[];
@@ -2084,6 +2093,11 @@ export interface Database {
         p_inputs: { product: string; entries: Record<string, string> }[];
         p_output: Record<string, string>; p_people: ({ id: string } | { name: string })[];
       }, string>;
+      operations_catalog_choices: FunctionDefinition<{ p_house: string }, CatalogChoice[]>;
+      operations_add_catalog_choice: FunctionDefinition<{
+        p_house: string; p_kind: CatalogChoice["kind"]; p_parent: string; p_label: string;
+      }, boolean>;
+      operations_bulk_edit_catalog: FunctionDefinition<{ p_house: string; p_changes: CatalogBulkRow[] }, number>;
       operations_get_catalog_groups: FunctionDefinition<{ p_house: string }, OperationsCatalogGroup[]>;
       operations_update_catalog_group: FunctionDefinition<{ p_house: string; p_group: string; p_card_by: OperationsCardMode }, undefined>;
       operations_create_catalog_variant: FunctionDefinition<{

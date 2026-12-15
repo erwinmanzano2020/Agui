@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/auth/require-auth";
 import { loadBusinessBySlug } from "@/lib/workspaces/server";
 import type { CatalogGroup, PickerSettings } from "../../../../types";
 import { ProductForm } from "../../new/product-form";
+import { catalogOptions } from "../../catalog-options";
 
 export const dynamic = "force-dynamic";
 
@@ -13,12 +14,13 @@ export default async function EditProduct({ params }: { params: Promise<{ slug: 
   const house = await loadBusinessBySlug(slug);
   if (!house) notFound();
 
-  const [catalog, groupList] = await Promise.all([
+  const [catalog, groupList, choices] = await Promise.all([
     supabase.rpc("operations_get_picker_settings", { p_house: house.id }),
     supabase.rpc("operations_get_catalog_groups", { p_house: house.id }),
+    supabase.rpc("operations_catalog_choices", { p_house: house.id }),
   ]);
   if (catalog.error?.code === "42501" || groupList.error?.code === "42501") notFound();
-  if (catalog.error || groupList.error || !catalog.data || !groupList.data) throw new Error("Could not open product setup.");
+  if (catalog.error || groupList.error || choices.error || !catalog.data || !groupList.data || !choices.data) throw new Error("Could not open product setup.");
   const product = (catalog.data as PickerSettings[]).find((item) => item.id === productId);
   if (!product) notFound();
   if (!product.edit_version) throw new Error("Could not load the current product version.");
@@ -36,6 +38,7 @@ export default async function EditProduct({ params }: { params: Promise<{ slug: 
       <p>{product.name}</p>
     </header>
     <ProductForm slug={slug} productId={productId} inventory={inventory} groups={groups} templates={templateChoices.data.templates} supplyMethod={templateChoices.data.source} stockSummaries={summaries.data ?? []}
-      initialGroup={groups.find((item) => item.id === product.group_id)} product={product} />
+      initialGroup={groups.find((item) => item.id === product.group_id)} product={product}
+      options={catalogOptions(choices.data, groups, catalog.data)} />
   </main>;
 }
