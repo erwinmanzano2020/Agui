@@ -8,11 +8,15 @@ import { PhysicalCountForm, PhysicalCountReview } from "./count-form";
 export const dynamic = "force-dynamic";
 
 export default async function PhysicalCountPage({ params, searchParams }: {
-  params: Promise<{ slug: string }>; searchParams: Promise<{ branch?: string }>;
+  params: Promise<{ slug: string }>; searchParams: Promise<{ branch?: string; product?: string }>;
 }) {
-  const [{ slug }, { branch }] = await Promise.all([params, searchParams]);
+  const [{ slug }, { branch, product }] = await Promise.all([params, searchParams]);
   const root = `/company/${slug}/operations`;
-  const { supabase } = await requireAuth(`${root}/physical-count`);
+  const query = new URLSearchParams();
+  if (typeof branch === "string") query.set("branch", branch);
+  if (typeof product === "string") query.set("product", product);
+  const suffix = query.size ? "?" + query.toString() + (query.has("product") ? "#count-stock" : "") : "";
+  const { supabase } = await requireAuth(`${root}/physical-count${suffix}`);
   const house = await loadBusinessBySlug(slug);
   if (!house || (branch && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(branch))) notFound();
   const draft = await supabase.rpc("operations_physical_count_unit_workspace", { p_house: house.id, p_branch: branch || undefined });
@@ -25,6 +29,7 @@ export default async function PhysicalCountPage({ params, searchParams }: {
     : draft;
   if (workspace.error || !workspace.data) throw new Error("Could not load the branch count.");
   const data = workspace.data;
+  const focusProduct = data.products.find((item: import("@/lib/db.types").PhysicalCountProduct) => item.id === product)?.id;
   return <main className="mx-auto max-w-4xl space-y-5 px-4 py-6">
     <Link className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4"
       href={`${root}/hq-station`}>Back to Inventory Control Center</Link>
@@ -45,6 +50,6 @@ export default async function PhysicalCountPage({ params, searchParams }: {
         ? data.pending.map((entry: import("@/lib/db.types").PhysicalCountWorkspace["pending"][number]) => <PhysicalCountReview key={entry.id} slug={slug} entry={entry} />)
         : <p className="text-sm text-muted-foreground">No counts waiting for review.</p>}
     </section>}
-    {selected && <PhysicalCountForm key={selected} slug={slug} branch={selected} request={crypto.randomUUID()} products={data.products} />}
+    {selected && <PhysicalCountForm key={selected + "/" + (focusProduct ?? "")} slug={slug} branch={selected} focusProduct={focusProduct} request={crypto.randomUUID()} products={data.products} />}
   </main>;
 }

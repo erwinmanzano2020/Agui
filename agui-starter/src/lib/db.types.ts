@@ -54,14 +54,16 @@ export type SavedReleaseReceipt = {
 export type StationStockForecast = {
   today: string;
   groups?: Record<string, { breakdown: "brand" | "form" | "variant"; substitutes?: boolean; totalState?: "known" | "out" | "unknown" | "variants"; available: number | null; unit: string; days: number | null; alerts: number }>;
-  products: Record<string, { coverageReason?: "out" | "stock" | "no_usage" | "stale" | "history" | null; days: number | null; attention: boolean | null; available?: number | null; mixed?: boolean; shortOn?: string | null; next: { day: string; kind: "delivery" | "batch" } | null }>;
+  products: Record<string, { coverageReason?: "out" | "stock" | "no_usage" | "stale" | "history" | null; dailyUse?: number | null; days: number | null; attention: boolean | null; available?: number | null; mixed?: boolean; shortOn?: string | null; next: { day: string; kind: "delivery" | "batch" } | null }>;
 };
 
 export type StationStockQuantity = { quantity: number; unit: string };
+export type StationStockMovement = StationStockQuantity & { at: string; label: string; destination: string | null };
 export type StationStockItem = {
   checking: StationStockQuantity[];
   processing: StationStockQuantity[];
-  latest: (StationStockQuantity & { at: string; label: string; destination: string | null }) | null;
+  latest: StationStockMovement | null;
+  recent?: StationStockMovement[];
 };
 
 export type PhysicalCountLine = { name: string; unit: string; expected: number; counted: number };
@@ -81,6 +83,11 @@ export type PhysicalCountWorkspace = {
 
 export type PhysicalCountUnitWorkspace = Omit<PhysicalCountWorkspace, "products"> & {
   products: (PhysicalCountProduct & { units: PhysicalCountUnit[] })[];
+};
+
+export type PairedCountItem = { status: "forbidden" | "mixed" } | {
+  status: "ready"; people: { id: string; name: string }[];
+  unit: string; expected: number; units: PhysicalCountUnit[];
 };
 
 export type PhysicalCountHistory = {
@@ -1938,12 +1945,22 @@ export interface Database {
         }>;
       operations_hq_device_setup: FunctionDefinition<{ p_house: string }, {
         branches: { id: string; name: string }[];
-        people: { id: string; name: string; branch: string; enabled: boolean; send?: boolean; receive?: boolean; process?: boolean; canReturn?: boolean; canCheckReturn?: boolean }[];
+        people: { id: string; name: string; branch: string; enabled: boolean; send?: boolean; receive?: boolean; process?: boolean; canReturn?: boolean; canCheckReturn?: boolean; canCount?: boolean }[];
         devices: { id: string; name: string; branch: string; paired: boolean; expires: string }[];
       }>;
       operations_create_hq_device: FunctionDefinition<{ p_house: string; p_branch: string; p_label: string }, string>;
       operations_revoke_hq_device: FunctionDefinition<{ p_house: string; p_device: string }, boolean>;
       operations_set_hq_dispatcher_pin: FunctionDefinition<{ p_house: string; p_employee: string; p_pin: string | null }, boolean>;
+      operations_set_hq_operator_tasks_v3: FunctionDefinition<{
+        p_house: string; p_employee: string; p_pin: string | null; p_send: boolean; p_receive: boolean;
+        p_process: boolean; p_return: boolean; p_check_return: boolean; p_count: boolean;
+      }, boolean>;
+      operations_paired_count_item: FunctionDefinition<{ p_slug: string; p_session: string; p_product: string }, PairedCountItem | null>;
+      operations_paired_submit_count: FunctionDefinition<{
+        p_slug: string; p_session: string; p_employee: string; p_pin: string; p_count: string;
+        p_product: string; p_unit: string; p_expected: number;
+        p_entries: Record<string, { amount: string; factor: number; whole: boolean }>;
+      }, { status: "device" | "forbidden" | "locked" | "pin" } | { status: "saved"; id: string }>;
       operations_set_hq_operator_tasks_v2: FunctionDefinition<{
         p_house: string; p_employee: string; p_pin: string | null; p_send: boolean; p_receive: boolean;
         p_process: boolean; p_return: boolean; p_check_return: boolean;
