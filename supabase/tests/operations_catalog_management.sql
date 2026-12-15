@@ -9,6 +9,9 @@ declare
   first_product uuid;
   second_product uuid;
   test_count uuid:=gen_random_uuid();
+  test_template uuid:=gen_random_uuid();
+  test_schedule uuid:=gen_random_uuid();
+  today date:=(statement_timestamp() at time zone 'Asia/Manila')::date;
   first_row jsonb;
   second_row jsonb;
   changes jsonb;
@@ -66,6 +69,16 @@ begin
   perform public.operations_review_physical_count(h,test_count,true,'Test zero count');
   select to_jsonb(l) into strict history from operations_internal.physical_count_lines l
   where (l.house_id,l.count_id,l.product)=(h,test_count,first_product);
+
+  insert into operations_internal.processing_templates(house_id,id,name,output,output_group,output_form)
+    values(h,test_template,'QA catalog unit guard',second_product,group_id_value,'sliced #3');
+  perform public.operations_schedule_processing(h,test_schedule,b,test_template,first_product,today,today,1);
+  begin
+    perform operations_internal.correct_empty_catalog_stock_unit(h,first_product,'piece','Box','Scheduled output');
+    raise exception 'Changed the unit of an output with a scheduled batch';
+  exception when invalid_parameter_value then null;
+  end;
+  perform public.operations_cancel_scheduled_processing(h,b,test_schedule);
 
   if not operations_internal.correct_empty_catalog_stock_unit(h,first_product,'piece','Box','Verified in whole boxes')
     or operations_internal.correct_empty_catalog_stock_unit(h,first_product,'piece','Box','Replay') then
