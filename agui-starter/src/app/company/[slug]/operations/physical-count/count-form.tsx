@@ -8,9 +8,10 @@ import { reviewPhysicalCount, submitPhysicalCount } from "./actions";
 
 const number = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 3 });
 
-export function PhysicalCountForm({ slug, branch, request, products }: {
-  slug: string; branch: string; request: string; products: PhysicalCountUnitWorkspace["products"];
+export function PhysicalCountForm({ slug, branch, request, products, focusProduct }: {
+  slug: string; branch: string; request: string; products: PhysicalCountUnitWorkspace["products"]; focusProduct?: string;
 }) {
+  const [focusedProduct, setFocusedProduct] = useState(focusProduct);
   const [query, setQuery] = useState("");
   const [counts, setCounts] = useState<Record<string, Record<string, string>>>({});
   const firstFields = useRef(new Map<string, HTMLInputElement>());
@@ -29,7 +30,7 @@ export function PhysicalCountForm({ slug, branch, request, products }: {
       values.some(({ amount, whole }) => !/^\d{1,9}(\.\d{1,3})?$/.test(amount) || (whole && !Number.isInteger(Number(amount))));
   });
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = products.filter((product) => words.every((word) => `${product.name} ${product.sku ?? ""}`.toLowerCase().includes(word)));
+  const matches = products.filter((product) => (!focusedProduct || product.id === focusedProduct) && words.every((word) => `${product.name} ${product.sku ?? ""}`.toLowerCase().includes(word)));
 
   return <section className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5" aria-labelledby="count-stock">
     <div>
@@ -40,14 +41,16 @@ export function PhysicalCountForm({ slug, branch, request, products }: {
       <p role="status" className="font-medium">{result.message}</p>
       <button type="button" className={stationSecondary} onClick={() => window.location.reload()}>Start another count</button>
     </div> : <form action={submit} className="space-y-4">
-      <label className="block text-sm font-semibold">Find a product
+      {focusedProduct ? <button type="button" className={stationSecondary} onClick={() => setFocusedProduct(undefined)}>
+        Show all products
+      </button> : <label className="block text-sm font-semibold">Find a product
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} className={stationControl} placeholder="Product name or SKU" onKeyDown={(event) => {
           if (event.key !== "Enter") return;
           event.preventDefault();
           const first = matches.find((product) => !product.mixed);
           if (first) firstFields.current.get(first.id)?.focus();
         }} />
-      </label>
+      </label>}
       <input type="hidden" name="lines" value={JSON.stringify(lines)} />
       {matches.length ? <ul className="max-h-[52vh] divide-y divide-border overflow-y-auto pr-2">
         {matches.map((product) => <li key={product.id} className="flex flex-wrap items-center justify-between gap-3 py-3">

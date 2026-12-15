@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { ReleaseOutcome, ReleaseRequest } from "@/app/company/[slug]/operations/hq-station/send/actions";
 import type { DeliveryLine, ReceivingDetails } from "@/app/company/[slug]/operations/types";
+import type { Database } from "@/lib/db.types";
 import type { WorkRequest } from "@/lib/operations-processing.types";
 
 const slugPattern = /^[a-z0-9-]+$/;
@@ -170,7 +171,7 @@ export async function loadDeviceStock(slug: string) {
   if (error) throw new Error("Could not load stock.");
   const branch = data?.branches[0];
   if (!data || !branch) return null;
-  return { branch: branch.name, products: data.products, balances: data.balances, forecast: forecast.data, checkedAt: new Date().toISOString() };
+  return { branch: branch.name, branchId: branch.id, products: data.products, balances: data.balances, forecast: forecast.data, checkedAt: new Date().toISOString() };
 }
 
 export async function loadDeviceStockItem(slug: string, product: string) {
@@ -181,6 +182,43 @@ export async function loadDeviceStockItem(slug: string, product: string) {
   const { data, error } = await db.rpc("operations_paired_stock_item", { p_slug: slug, p_session: session, p_product: product });
   if (error) throw new Error("Could not load stock details.");
   return data;
+}
+
+export async function loadDeviceCount(slug: string, product: string) {
+  if (!slugPattern.test(slug) || !idPattern.test(product)) return null;
+  const session = (await cookies()).get(cookieName)?.value;
+  if (!session) return null;
+  const db = await createServerSupabaseClient();
+  const { data, error } = await db.rpc("operations_paired_count_item", {
+    p_slug: slug, p_session: session, p_product: product,
+  });
+  if (error) throw new Error("Could not open this count.");
+  return data;
+}
+
+type CountDraft = Pick<Database["public"]["Functions"]["operations_paired_submit_count"]["Args"],
+  "p_count" | "p_product" | "p_unit" | "p_expected" | "p_entries">;
+
+export async function submitDeviceCount(slug: string, employee: string, pin: string,
+  draft: CountDraft): Promise<{ saved: true } | { error: string }> {
+  const session = (await cookies()).get(cookieName)?.value;
+  if (!session || !slugPattern.test(slug)) return { error: deviceMessages.device };
+  if (![employee, draft.p_count, draft.p_product].every((id) => idPattern.test(id)) || !/^[0-9]{6}$/.test(pin)) {
+    return { error: "Choose who counted the stock and enter their six-digit PIN." };
+  }
+  const db = await createServerSupabaseClient();
+  const { data, error } = await db.rpc("operations_paired_submit_count", {
+    p_slug: slug, p_session: session, p_employee: employee, p_pin: pin,
+    p_count: draft.p_count, p_product: draft.p_product, p_unit: draft.p_unit, p_expected: draft.p_expected, p_entries: draft.p_entries,
+  });
+  if (error?.code === "OPC01") return { error: "Stock or units changed. Close and open the count again." };
+  if (error?.code === "42501") return { error: "This item is unavailable for counting at this branch." };
+  if (error?.code === "22023" || error?.code === "23514") return { error: "Check the entered quantities and counting units." };
+  if (error?.code === "23505") return { error: "This count reference was already used. Ask your manager to check the pending counts." };
+  if (error || !data) return { error: "Could not confirm the count. Try again with the same count." };
+  if (data.status !== "saved") return { error: deviceMessages[data.status] };
+  revalidatePath("/company/" + slug + "/operations/physical-count");
+  return { saved: true };
 }
 
 export async function loadDeviceLastReceipt(slug: string) {

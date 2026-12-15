@@ -174,3 +174,23 @@ Brand names appear once within each product and stick only across their own rows
 ICC View Stock puts Form / Size before Brand. A complete form can show a subtotal when quantities and packages match. Brand and each variant estimate appear on the tappable variant row. The product-group picker setting uses the same Form / Size label in the product preview and in the stock picker. Branch stock posting and forecast calculations retain their existing contracts.
 
 The local VVS refresh preserves local operational entries. Copied live movements are historical records and do not add or subtract stock. The local balance baseline is reconciled to the same read-only live snapshot, with the existing local ledger deltas accounted for separately.
+
+### Form stock summaries and issue links
+
+The stock table shows availability and coverage inside every form cell. Confirmed balances are labeled when a variant still needs checking. Compatible totals use the full form, including variants hidden by table filters. Different pack sizes or units keep their own balances. For interchangeable forms with known balances and usable rates, Days Left divides combined available stock by combined daily usage. The paired branch forecast adds the existing rate to its response. The forecasting rules, branch scope, production schedules, and stock posting contracts are unchanged.
+
+Tap a stock issue to see the affected variants and open Physical Count with the branch and exact variant selected. Tap a usage issue to review Movement History for the branch and product. Links open a separate tab and require the existing business sign-in and permissions. Closing the issue leaves the stock list in place.
+
+Smoke checks cover the 1920 × 1080 stock table, a single-variant form, a partially known form, the two issue actions, and the sign-in boundary without creating any stock movements.
+
+The touchscreen refinement gives the form summary more space, identifies the stock unit beside the form, and separates forms with a full-width divider. A single variant uses one availability figure in the form summary. Multi-variant forms retain the individual brand balances. Brand details carry the variant forecast and incoming supply. Form coverage details show the average when there is an estimate, and the count shortcut names the number of affected brands when each has one affected variant.
+
+### Count here and Recent movements
+
+Open an affected variant in View Stock and tap **Count here**. The station loads the saved counting units and verifies the employee's personal PIN when submitting. Zero is an explicit count. The owner grants **Count stock** in Device setup for an employee's current branch. The permission starts disabled and is independent of the existing station tasks. A moved employee needs the new branch permission granted again.
+
+The paired submission records the employee name and ID, device, and paired branch in the existing pending Physical Count queue. A manager reviews the count through the existing signed-in page. The balance changes only on approval. The device action has no approval capability. It uses the existing PIN lockout and checks identifiers, enabled catalog status, stock and counting conversions at submit. A repeated submission of the same draft is idempotent.
+
+**Recent movements** opens in the station and lists up to ten native records for the selected catalog item at the paired branch. The existing latest result remains available and the RPC adds a recent list. Archive imports and cross-branch history remain in signed-in full history. This work uses the existing manager permissions and is local to ICC.
+
+Rollback SQL verification covers branch and tenant isolation, permission, PIN, revoked devices, stale amounts, zero and compound counts, pending review, idempotence, and the existing signed-in count flow.

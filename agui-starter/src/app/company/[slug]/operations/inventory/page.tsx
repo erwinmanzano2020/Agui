@@ -21,7 +21,12 @@ export default async function OperationsInventory({ params, searchParams }: {
   const { slug } = await params;
   const filters = await searchParams;
   const root = `/company/${slug}/operations`;
-  const { supabase } = await requireAuth(`${root}/inventory`);
+  const query = new URLSearchParams();
+  for (const key of ["kind", "branch", "q"] as const) {
+    if (typeof filters[key] === "string") query.set(key, filters[key]);
+  }
+  const suffix = query.size ? "?" + query.toString() + "#movement-history" : "";
+  const { supabase } = await requireAuth(`${root}/inventory${suffix}`);
   const house = await loadBusinessBySlug(slug);
   if (!house) notFound();
 

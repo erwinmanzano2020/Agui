@@ -9,20 +9,21 @@ import { formatStockQuantity, formatUnitLabel, productUnits } from "@/app/compan
 import type { PickerProduct } from "@/app/company/[slug]/operations/types";
 import type { StationStockForecast, StationStockItem, StationStockQuantity } from "@/lib/db.types";
 import { loadDeviceStock, loadDeviceStockItem } from "./actions";
+import { CountHere } from "./count-here";
+import { MovementList, RecentStockMovements } from "./recent-stock-movements";
+import { summarizeFormStock, type FormStockIssue } from "./form-stock-summary";
 
 type Snapshot = NonNullable<Awaited<ReturnType<typeof loadDeviceStock>>>;
-const timestamp = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" });
 const forecastDate = new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", timeZone: "UTC" });
 const counted = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 2 });
 const time = new Intl.DateTimeFormat("en-PH", { timeStyle: "short", timeZone: "Asia/Manila" });
 const filtersButton = "hq-choice min-h-12 w-full rounded-lg border border-transparent px-3 py-2 text-left text-base font-medium hover:bg-muted focus-visible:outline";
 const stockCell = "px-4 py-2 lg:px-5";
-const coverageText = "text-right text-base font-medium text-muted-foreground";
 const coverageReasons = {
   stock: "Check available stock",
   no_usage: "No stock used recently",
   stale: "Need recent activity",
-  history: "Gathering history",
+  history: "Need more history",
 } as const;
 
 function daysRemaining(days: number) {
@@ -34,10 +35,43 @@ function itemCoverage(outlook: StationStockForecast["products"][string] | undefi
   if (outlook.mixed) return coverageReasons.stock;
   if (outlook.coverageReason === "out" || outlook.days === 0 || (outlook.available != null && outlook.available <= 0)) return "0 days";
   if (outlook.days != null) return daysRemaining(outlook.days);
-  return outlook.coverageReason ? coverageReasons[outlook.coverageReason] : "Gathering history";
+  return outlook.coverageReason ? coverageReasons[outlook.coverageReason] : coverageReasons.history;
 }
 const stockViews = [["all", "All Stock"], ["in-stock", "In Stock"], ["attention", "Needs Attention"]] as const;
 const panel = "rounded-xl border border-border bg-card";
+const detailButton = "inline-flex min-h-11 items-center rounded-sm text-left text-sm font-medium text-muted-foreground underline underline-offset-4 focus-visible:outline";
+const stockCheckButton = stationSecondary + " hq-choice w-fit min-h-11 px-3 text-sm font-semibold";
+const issueAction = stationSecondary + " inline-flex items-center";
+
+const issueText = {
+  stock: { title: "Check available stock", detail: "Some stock balances need to be checked before we can estimate how long this form will last." },
+  units: { title: "See separate balances", detail: "These variants use different units or packs. Open a brand for its balance and Days Left." },
+  separate: { title: "See brand estimates", detail: "This group is set to track each variant separately. Open recent movements to review usage at this branch." },
+  stale: { title: "Need recent activity", detail: "There is older usage history, but too little recent activity for a current estimate." },
+  history: { title: "Need more history", detail: "There is too little recorded stock usage at this branch for a reliable estimate." },
+  no_usage: { title: "No recent usage", detail: "The usage history shows no recent stock use for this form." },
+  coverage: { title: "Days Left", detail: "This estimate uses the stock on hand and the recorded usage rate for this form." },
+} satisfies Record<FormStockIssue | "coverage", { title: string; detail: string }>;
+
+type StockIssue = {
+  title: string;
+  reason: FormStockIssue | "coverage";
+  variants: PickerProduct[];
+  unknown: PickerProduct[];
+  usage?: string;
+};
+
+function formUnitLabel(variants: PickerProduct[]) {
+  const labels = [...new Set(variants.map((item) => formatUnitLabel(item.unit, 1).trim().toLowerCase()).filter(Boolean))];
+  return labels.map((label) => label === "kg" ? label : label[0].toUpperCase() + label.slice(1)).join(" / ");
+}
+
+function stockCheckLabel(items: PickerProduct[]) {
+  const brands = new Set(items.map((item) => item.brand?.trim().toLowerCase()).filter(Boolean));
+  return brands.size === items.length
+    ? "Check " + brands.size + (brands.size === 1 ? " brand" : " brands")
+    : "Check " + items.length + (items.length === 1 ? " item" : " items");
+}
 
 function stockLabel(product: PickerProduct, amounts: StationStockQuantity[]) {
   return (amounts.length ? amounts : [{ quantity: 0, unit: product.unit }])
@@ -57,8 +91,9 @@ function groupStockLabel(products: PickerProduct[], quantity: number, unit: stri
   return `${counted.format(quantity)} ${formatUnitLabel(unit, quantity)}`;
 }
 
-function StockDetails({ product, available, branch, slug, close }: {
+function StockDetails({ product, available, branch, slug, outlook, today, close }: {
   product: PickerProduct; available: string; branch: string; slug: string; close: () => void;
+  outlook?: StationStockForecast["products"][string]; today?: string;
 }) {
   const [detail, setDetail] = useState<StationStockItem | null>();
   const [error, setError] = useState("");
@@ -78,6 +113,15 @@ function StockDetails({ product, available, branch, slug, close }: {
         <p>Ready to send</p>
         <strong className="text-2xl tabular-nums">{available}</strong>
       </div>
+      <div className={panel + " space-y-1 p-4"}>
+        <h3 className="font-semibold">Days Left</h3>
+        <p>{itemCoverage(outlook)}</p>
+        {outlook?.dailyUse != null && <p className="text-sm">Average used per day · {counted.format(outlook.dailyUse)} {formatUnitLabel(product.unit, outlook.dailyUse)}</p>}
+        {outlook?.shortOn && available !== "Out of stock" && <p className="text-sm">
+          May run out {outlook.shortOn === today ? "today" : forecastDate.format(new Date(outlook.shortOn))}
+        </p>}
+        {outlook?.next && <p className="text-sm">{outlook.next.kind === "delivery" ? "Delivery" : "Batch ready"} {forecastDate.format(new Date(outlook.next.day))}</p>}
+      </div>
       {error ? <p role="alert">{error}</p> : detail === undefined ? <p role="status">Loading item details…</p> : !detail
         ? <p role="status">This item is unavailable. Refresh stock and try again.</p> : <>
         <dl className="grid gap-2 sm:grid-cols-2">
@@ -85,12 +129,8 @@ function StockDetails({ product, available, branch, slug, close }: {
           <div className={panel + " p-4"}><dt>In Processing</dt><dd className="font-semibold">{stockLabel(product, detail.processing)}</dd></div>
         </dl>
         <div className={panel + " space-y-1 p-4"}>
-          <h3 className="font-semibold">Latest Agui movement</h3>
-          {detail.latest ? <>
-            <p>{detail.latest.label} {formatStockQuantity(product, detail.latest.quantity, detail.latest.unit)}
-              {detail.latest.destination ? ` ${detail.latest.label === "Sent" ? "to" : "from"} ${detail.latest.destination}` : ""}</p>
-            <time className="text-sm text-muted-foreground" dateTime={detail.latest.at}>{timestamp.format(new Date(detail.latest.at))}</time>
-          </> : <p>No item movement recorded in Agui at {branch}.</p>}
+          <h3 className="font-semibold">Recent movements</h3>
+          <MovementList product={product} branch={branch} movements={detail.recent ?? (detail.latest ? [detail.latest] : [])} />
         </div>
       </>}
     </div>
@@ -108,6 +148,8 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
   const [view, setView] = useState<(typeof stockViews)[number][0]>("all");
   const [keyboard, setKeyboard] = useState(false);
   const [selected, setSelected] = useState<PickerProduct>();
+  const [issue, setIssue] = useState<StockIssue>();
+  const [issueActionItem, setIssueActionItem] = useState<{ kind: "count" | "movements"; product: PickerProduct }>();
   const list = useRef<HTMLDivElement>(null);
   const stationScreen = useStationScreen();
 
@@ -214,39 +256,63 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
     return stockLabel(item, balances.get(item.id) ?? []);
   }
 
-  function itemRow(item: PickerProduct, startOfGroup: boolean, groupCell: ReactNode, formCell: ReactNode, showDetail: boolean) {
-    const outlook = forecast?.products[item.id];
+  function formSummary(label: string, title: string, variants: PickerProduct[], interchangeable: boolean) {
+    const stock = summarizeFormStock(variants.map((item) => ({
+      unit: item.unit,
+      pack: item.pack_size && item.pack_unit
+        ? JSON.stringify([item.pack_size, item.pack_unit.trim().toLowerCase()])
+        : item.pack_format?.trim().toLowerCase() ?? "",
+      outlook: forecast?.products[item.id],
+      balances: balances.get(item.id) ?? [],
+    })), interchangeable);
+    const reason = stock.reason;
+    const unknown = stock.unknown.map((index) => variants[index]);
+    const confirmed = stock.confirmed.map((index) => variants[index]);
+    const available = stock.quantity != null && confirmed.length
+      ? groupStockLabel(confirmed, stock.quantity, confirmed[0].unit) + (unknown.length ? " confirmed" : "")
+      : reason === "units" || confirmed.length ? "See brand rows" : "Stock unknown";
+    const unit = formUnitLabel(variants);
+    const caption = [label, unit].filter(Boolean).join(" · ");
+    const days = stock.days;
+    const dailyUse = days != null && days > 0 && stock.quantity != null ? stock.quantity / days : null;
+    const usage = dailyUse != null ? counted.format(dailyUse) + " " + formatUnitLabel(variants[0].unit, dailyUse) : undefined;
+    const openIssue = (reason: StockIssue["reason"]) => setIssue({ title: title + " · " + caption, reason, variants, unknown, usage });
+
+    return <>
+      <span className="block font-bold">{caption}</span>
+      <span className="mt-1 block text-base font-semibold tabular-nums lg:text-lg">{available}</span>
+      {unknown.length > 0 && <button type="button" className={stockCheckButton + " mt-2"} onClick={() => openIssue("stock")}>
+        {stockCheckLabel(unknown)}
+      </button>}
+      {days === 0 ? <span className="mt-1 block text-sm font-medium text-muted-foreground">0 days left</span>
+        : days != null ? <button type="button" className={detailButton + " block"} onClick={() => openIssue("coverage")}>
+          {daysRemaining(days)} left
+        </button> : reason && (reason === "stock" && unknown.length > 0
+          ? <span className="mt-1 block text-sm font-medium text-muted-foreground">Days Left · Pending stock check</span>
+          : <button type="button" className={detailButton + " block"} onClick={() => openIssue(reason)}>
+            Days Left · {issueText[reason].title}
+          </button>)}
+    </>;
+  }
+
+  function itemRow(item: PickerProduct, divider: string, groupCell: ReactNode, formCell: ReactNode,
+    showDetail: boolean, singleVariant: boolean) {
     const available = itemStockLabel(item);
     const variantDetail = showDetail ? stockVariantLabel(item, !stockUnknown(item) && available !== "Out of stock") : "";
-    const days = itemCoverage(outlook);
-    const shortage = outlook?.shortOn && available !== "Out of stock"
-      ? "May run out " + (outlook.shortOn === forecast?.today ? "today" : forecastDate.format(new Date(outlook.shortOn)))
-      : "";
-    const supply = outlook?.next && [(outlook.next.kind === "delivery" ? "Delivery" : "Batch ready"),
-      forecastDate.format(new Date(outlook.next.day))].join(" ");
-
-    const cell = stockCell + " border-b border-border/60 group-hover/variant:bg-[var(--hq-soft)] group-focus-within/variant:bg-[var(--hq-soft)]"
-      + (startOfGroup ? " border-t-2 border-t-border" : "");
+    const cell = stockCell + " group-hover/variant:bg-[var(--hq-soft)] group-focus-within/variant:bg-[var(--hq-soft)]" + divider;
 
     return <tr key={item.id} className="group/variant h-16 cursor-pointer" onClick={() => setSelected(item)}>
       {groupCell}
       {formCell}
-      <td className={cell + " border-r border-border/60 text-base wrap-anywhere lg:text-lg"}>
+      <td colSpan={singleVariant ? 2 : 1} className={cell + " text-base wrap-anywhere lg:text-lg" + (singleVariant ? "" : " border-r border-border/60")}>
         <button id={"stock-row-" + item.id} type="button"
-          aria-label={["View details for " + item.name, available, days].join(", ")}
-          className="block min-h-12 w-full rounded-sm text-left leading-snug wrap-anywhere focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
+          aria-label={["View details for " + item.name, available, itemCoverage(forecast?.products[item.id])].join(", ")}
+          className="block min-h-12 w-full rounded-sm text-left leading-snug wrap-anywhere underline decoration-border underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
           {item.brand?.trim() || "No brand"}
           {variantDetail && <small className="block text-sm text-muted-foreground">{variantDetail}</small>}
         </button>
       </td>
-      <td className={cell + " border-r border-border/60 text-right text-lg font-semibold tabular-nums wrap-anywhere"}>{available}</td>
-      <td className={cell + " " + coverageText}>
-        <span>{days}</span>
-        {outlook?.attention && available !== "Out of stock" && <small className="block text-sm font-semibold text-amber-900 dark:text-amber-200">
-          {shortage || "Check stock or arrivals"}
-        </small>}
-        {supply && <small className="block text-sm">{supply}</small>}
-      </td>
+      {!singleVariant && <td className={cell + " text-right text-lg font-semibold tabular-nums wrap-anywhere"}>{available}</td>}
     </tr>;
   }
 
@@ -318,15 +384,15 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
         <section aria-label="Product balances" className={panel + " min-h-0 min-w-0 overflow-hidden"}>
           <div ref={list} className="h-full max-h-[66dvh] overflow-auto scroll-pt-16 [--stock-header-height:3.5rem] lg:max-h-none"
             tabIndex={0} aria-label="Scroll stock table" role="region">
-            <table className="w-full min-w-[50rem] table-fixed border-separate border-spacing-0 text-left">
-              <caption className="sr-only">Available stock and estimated days left by product variant</caption>
+            <table className="w-full min-w-[44rem] table-fixed border-separate border-spacing-0 text-left">
+              <caption className="sr-only">Available stock and estimated days left by form and brand</caption>
               <colgroup>
-                <col className="w-[20%]" /><col className="w-[24%]" /><col className="w-[18%]" />
-                <col className="w-[20%]" /><col className="w-[18%]" />
+                <col className="w-[15%]" /><col className="w-[37%]" />
+                <col className="w-[26%]" /><col className="w-[22%]" />
               </colgroup>
               <thead className="sticky top-0 z-10 bg-[var(--hq-soft)] text-base font-semibold lg:text-lg">
                 <tr className="h-[var(--stock-header-height)]">
-                  {["Product", "Form / Size", "Brand", "Available", "Days Left"].map((label, index) =>
+                  {["Product", "Form / Size", "Brand", "Available by brand"].map((label, index) =>
                     <th key={label} scope="col" className={stockCell + " border-b border-border " + (index >= 3 ? "text-right" : "")}>{label}</th>)}
                 </tr>
               </thead>
@@ -334,12 +400,6 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
                 const allMembers = productsByGroup.get(key) ?? members;
                 const qualifier = duplicateTitles.has(title)
                   ? [allMembers[0].department, allMembers[0].category].filter(Boolean).join(" / ") : "";
-                const fullGroup = allMembers.length > 1 && members.length === allMembers.length;
-                const groupStock = fullGroup && summary?.totalState === "known" && summary.available != null
-                  ? groupStockLabel(allMembers, summary.available, summary.unit) : "";
-                const unknownCount = fullGroup && !groupStock
-                  ? allMembers.filter(stockUnknown).length : 0;
-                const missingStock = unknownCount === 1 ? "1 variant needs checking" : unknownCount + " variants need checking";
                 const forms = new Map<string, { label: string; variants: PickerProduct[] }>();
                 for (const item of members) {
                   const label = formSizeLabel(item);
@@ -348,6 +408,9 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
                   form.variants.push(item);
                   forms.set(formKey, form);
                 }
+                const groupStock = forms.size > 1 && members.length === allMembers.length
+                  && summary?.totalState === "known" && summary.available != null
+                  ? groupStockLabel(allMembers, summary.available, summary.unit) : "";
                 const groupCell = <th scope="rowgroup" rowSpan={members.length}
                   onClick={(event) => event.stopPropagation()}
                   className={"cursor-default border-r border-b border-border/70 p-0 text-left align-top" +
@@ -356,32 +419,19 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
                     <span className="block text-base font-bold leading-snug lg:text-lg">{title}</span>
                     {qualifier && <span className="mt-0.5 block text-sm font-medium text-muted-foreground">{qualifier}</span>}
                     {groupStock && <span className="mt-0.5 block text-sm font-medium text-muted-foreground">{groupStock} total</span>}
-                    {unknownCount > 0 && <span className="mt-0.5 block text-sm font-medium text-muted-foreground">
-                      {summary?.totalState === "unknown" && "Total pending · "}{missingStock}
-                    </span>}
                   </div>
                 </th>;
                 return <tbody key={key} className={groupIndex % 2 === 0 ? "bg-card" : "bg-muted/35"}>
                   {[...forms].flatMap(([formKey, { label, variants }], formIndex) => {
                     const firstInGroup = formIndex === 0;
                     const allFormVariants = allMembers.filter((item) => formSizeLabel(item).toLowerCase() === formKey);
-                    const unit = forecast?.products[variants[0].id]?.available != null ? variants[0].unit : null;
-                    const amounts = variants.map((item) => forecast?.products[item.id]);
-                    const packs = new Set(variants.map((item) => item.pack_size && item.pack_unit
-                      ? [item.pack_size, item.pack_unit.trim().toLowerCase()].join(" ")
-                      : item.pack_format?.trim().toLowerCase() ?? ""));
-                    const compatible = unit && variants.length > 1 && variants.length === allFormVariants.length
-                      && variants.every((item) => formatUnitLabel(item.unit, 1).trim().toLowerCase() === formatUnitLabel(unit, 1).trim().toLowerCase())
-                      && packs.size === 1 && amounts.every((amount) => amount?.available != null && !amount.mixed && amount.available >= 0);
-                    const total = compatible && unit ? groupStockLabel(variants, amounts.reduce((sum, item) => sum + (item?.available ?? 0), 0), unit) : "";
+                    const hasGroupDivider = firstInGroup && groupIndex > 0;
+                    const formDivider = hasGroupDivider || !firstInGroup ? " border-t-2 border-t-border" : "";
                     const formCell = <td rowSpan={variants.length}
-                      onClick={(event) => { if (variants.length > 1) event.stopPropagation(); }}
-                      className={"border-r border-b border-border/60 p-0 align-top"
-                        + (variants.length > 1 ? " cursor-default" : " group-hover/variant:bg-[var(--hq-soft)] group-focus-within/variant:bg-[var(--hq-soft)]")
-                        + (firstInGroup && groupIndex > 0 ? " border-t-2 border-t-border" : "")}>
-                      <div className="sticky top-[var(--stock-header-height)] px-4 py-3 text-base font-semibold leading-snug wrap-anywhere lg:px-5 lg:text-lg">
-                        {label}
-                        {total && <small className="block text-sm font-medium text-muted-foreground">{total} total</small>}
+                      onClick={(event) => event.stopPropagation()}
+                      className={"cursor-default border-r border-border/60 p-0 align-top" + formDivider}>
+                      <div className="sticky top-[var(--stock-header-height)] px-4 py-3 text-base leading-snug wrap-anywhere lg:px-5 lg:text-lg">
+                        {formSummary(label, title, allFormVariants, !!summary?.substitutes)}
                       </div>
                     </td>;
                     const packaging = new Set(variants.map((item) => item.pack_format?.trim().toLowerCase() ?? ""));
@@ -389,14 +439,15 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
                     const brandCounts = new Map<string, number>();
                     for (const item of variants) brandCounts.set(brandKey(item), (brandCounts.get(brandKey(item)) ?? 0) + 1);
                     return variants.map((item, index) => itemRow(item,
-                      firstInGroup && index === 0 && groupIndex > 0,
+                      index === 0 ? formDivider : " border-t border-t-border/60",
                       firstInGroup && index === 0 ? groupCell : null,
                       index === 0 ? formCell : null,
-                      packaging.size > 1 || (brandCounts.get(brandKey(item)) ?? 0) > 1));
+                      packaging.size > 1 || (brandCounts.get(brandKey(item)) ?? 0) > 1,
+                      allFormVariants.length === 1));
                   })}
                 </tbody>;
               })}
-              {!sections.length && <tbody><tr><td colSpan={5} className="p-5">
+              {!sections.length && <tbody><tr><td colSpan={4} className="p-5">
                 <p role="status">{attention && !query.trim() && !category && !riceOnly
                   ? "No stock needs attention right now." : "No products match your filters."}</p>
               </td></tr></tbody>}
@@ -408,7 +459,34 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
     </> : loading && <p role="status">Checking current stock…</p>}
     {error && !data && <button type="button" className={stationPrimary + " self-start"} onClick={() => void refresh()}>Try again</button>}
     {keyboard && <StationSearchKeyboard query={query} setQuery={filterQuery} onDismiss={() => setKeyboard(false)} />}
+    {issue && data && !issueActionItem && <StationDialog title={issueText[issue.reason].title} subtitle={issue.title + " · " + data.branch}
+      onDismiss={() => setIssue(undefined)}>
+      <div className="space-y-4">
+        <p>{issueText[issue.reason].detail}</p>
+        {issue.usage && <p className="font-semibold">Average used per day · {issue.usage}</p>}
+        <ul className="divide-y divide-border rounded-xl border border-border">
+          {(issue.reason === "stock" && issue.unknown.length ? issue.unknown : issue.variants).map((item) => {
+            const kind = issue.reason === "stock" && issue.unknown.length ? "count" : "movements";
+            return <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+              <span>
+                <strong className="block">{item.brand?.trim() || item.name}</strong>
+                {item.brand?.trim() && <small className="block text-sm text-muted-foreground">{item.name}</small>}
+              </span>
+              <button type="button" className={issueAction} onClick={() => setIssueActionItem({ kind, product: item })}>
+                {kind === "count" ? "Count here" : "Recent movements"}
+              </button>
+            </li>;
+          })}
+        </ul>
+      </div>
+    </StationDialog>}
+    {issueActionItem && data && (issueActionItem.kind === "count"
+      ? <CountHere key={issueActionItem.product.id} product={issueActionItem.product} branch={data.branch} slug={slug}
+        close={() => setIssueActionItem(undefined)} />
+      : <RecentStockMovements key={issueActionItem.product.id} product={issueActionItem.product} branch={data.branch} slug={slug}
+        close={() => setIssueActionItem(undefined)} />)}
     {selected && data && <StockDetails key={selected.id} product={selected} slug={slug} branch={data.branch}
-      available={itemStockLabel(selected)} close={() => setSelected(undefined)} />}
+      available={itemStockLabel(selected)} outlook={forecast?.products[selected.id]} today={forecast?.today}
+      close={() => setSelected(undefined)} />}
   </main>;
 }

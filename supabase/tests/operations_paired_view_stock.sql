@@ -55,6 +55,15 @@ begin
   if not snapshot @> '{"processing":[],"checking":[],"latest":{"label":"Received","quantity":50}}'::jsonb then
     raise exception 'Different branch stock leaked into detail: %',snapshot;
   end if;
+  snapshot:=public.operations_paired_stock_forecast('agui-local-hr',token);
+  if not coalesce((snapshot->'products'->item::text) ? 'dailyUse',false)
+    or (snapshot->'products'->item::text->>'available')::numeric is distinct from 5
+    or (public.operations_paired_stock_forecast('agui-local-hr',other_token)->'products'->item::text->>'available')::numeric is distinct from 50
+    or (snapshot->'products') ? foreign_product::text
+    or public.operations_paired_stock_forecast('vvs-local',token) is not null
+    or public.operations_paired_stock_forecast('agui-local-hr',null) is not null then
+    raise exception 'Paired forecast omitted the usage field or crossed its scope';
+  end if;
   if public.operations_paired_stock_item('agui-local-hr',token,foreign_product) is not null
     or public.operations_paired_stock_item('vvs-local',token,item) is not null
     or public.operations_paired_stock_item('agui-local-hr',null,item) is not null

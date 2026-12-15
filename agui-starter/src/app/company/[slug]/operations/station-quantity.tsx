@@ -12,13 +12,14 @@ export type { StockAvailability, StockLine } from "./quantity-format";
 
 const number = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 3 });
 
-export function StationQuantity({ options, initial, stock, quantityPrompt, amountOnly = false, delivery = false, onAdd, onDismiss }: {
+export function StationQuantity({ options, initial, stock, quantityPrompt, amountOnly = false, delivery = false, count = false, onAdd, onDismiss }: {
   options: PickerProduct[];
   initial: StockLine[];
   stock?: StockAvailability;
   quantityPrompt?: string;
   amountOnly?: boolean;
   delivery?: boolean;
+  count?: boolean;
   onAdd: (line: StockLine) => void;
   onDismiss: () => void;
 }) {
@@ -78,7 +79,7 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
     let total = 0;
     for (const unit of units) {
       const value = entries[unit.code]?.trim();
-      if (!value || /^0+(?:\.0{1,3})?$/.test(value)) continue;
+      if (!value || (!count && /^0+(?:\.0{1,3})?$/.test(value))) continue;
       if (!/^\d{1,7}(?:\.\d{1,3})?$/.test(value) || (unit.whole && !Number.isInteger(Number(value)))) {
         setProblem({ code: unit.code, message: unit.whole ? `Enter a whole number for ${unit.label}.` : "Enter an amount with up to 3 decimal places." });
         if (extraUnits.some((extra) => extra.code === unit.code)) setExtraUnit(unit.code);
@@ -88,7 +89,7 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
       amounts[unit.code] = value;
       total += Number(value) * (unit.factor ?? 1);
     }
-    if ((!amountOnly && !Object.keys(amounts).length) || total > 1_000_000) {
+    if (((!amountOnly || count) && !Object.keys(amounts).length) || total > 1_000_000) {
       setProblem({ message: total > 1_000_000 ? "Enter a smaller amount." : "Enter at least one quantity." });
       fields.current.get(units[0].code)?.focus();
       return;
@@ -177,7 +178,7 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
         <div className="hq-quantity-actions sticky bottom-0 z-10 flex gap-2 bg-card">
           <button type="button" className={stationSecondary} onClick={onDismiss}>Back</button>
           <button className={stationPrimary + " flex-1"} disabled={!product}>
-            {delivery ? (editing ? "Update quantity" : "Add to delivery") : "OK"}
+            {count ? "Review count" : delivery ? (editing ? "Update quantity" : "Add to delivery") : "OK"}
           </button>
         </div>
       </form>

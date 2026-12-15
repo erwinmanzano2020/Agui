@@ -125,6 +125,11 @@ export async function middleware(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/welcome";
     url.search = request.nextUrl.search;
+    const stockIssueRoute = pathname.match(/^\/company\/[a-z0-9-]+\/operations\/(physical-count|inventory)$/);
+    if (stockIssueRoute && url.searchParams.has(stockIssueRoute[1] === "physical-count" ? "product" : "q")) {
+      const anchor = stockIssueRoute[1] === "physical-count" ? "#count-stock" : "#movement-history";
+      url.search = new URLSearchParams({ next: pathname + request.nextUrl.search + anchor }).toString();
+    }
     const redirectResponse = NextResponse.redirect(url);
     cloneResponseCookies(response, redirectResponse);
     return redirectResponse;
