@@ -1,3 +1,4 @@
+import { emptyPickerLayout } from "@/lib/operations-picker-layout.types";
 import { notFound } from "next/navigation";
 import { requireAuth } from "@/lib/auth/require-auth";
 import { loadBusinessBySlug } from "@/lib/workspaces/server";
@@ -17,7 +18,12 @@ export default async function HQSend({ params, searchParams }: {
   const { supabase } = await requireAuth(`${root}/send`);
   const house = await loadBusinessBySlug(slug);
   if (!house) notFound();
-  const { data, error } = await supabase.rpc("operations_get_hq_dispatch", { p_house: house.id });
+  const [{ data, error }, layoutResult] = await Promise.all([
+    supabase.rpc("operations_get_hq_dispatch", { p_house: house.id }),
+    supabase.rpc("operations_get_picker_layout", { p_house: house.id }),
+  ]);
+  if (layoutResult.error && layoutResult.error.code !== "PGRST202") notFound();
+  const layout = layoutResult.data ?? emptyPickerLayout;
   if (error?.code === "42501") notFound();
   if (error || !data) throw new Error("Could not load HQ dispatch.");
   const dispatch = data as HQDispatch;
@@ -25,7 +31,7 @@ export default async function HQSend({ params, searchParams }: {
   return (
     <main className={styles.page}>
       <h1 className={styles.standby + " mb-4 text-2xl font-semibold"}>Send stock</h1>
-      {dispatch.branches.length ? <DispatchForm slug={slug} data={dispatch} startInHistory={view === "history"} /> : <p>Add an HQ branch before releasing stock.</p>}
+      {dispatch.branches.length ? <DispatchForm slug={slug} data={dispatch} startInHistory={view === "history"} layout={layout} /> : <p>Add an HQ branch before releasing stock.</p>}
       <section aria-labelledby="release-history" className={styles.standby + " mt-6 scroll-mt-24 space-y-3 rounded-xl border border-border bg-card p-5 shadow-sm"}>
         <h2 id="release-history" className="text-lg font-semibold">Release history</h2>
         {dispatch.releases.length === 0 ? <p>No stock released yet.</p> : (

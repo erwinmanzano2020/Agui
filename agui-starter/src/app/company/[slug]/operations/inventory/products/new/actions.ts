@@ -20,7 +20,7 @@ function refreshCatalog(slug: string) {
 export async function saveProduct(
   slug: string, productId: string, version: string | null, _previous: ProductFormState, form: FormData,
 ): Promise<ProductFormState> {
-  const fields = ["group_id","department","category","group","card_by","brand","form","pack_format","pack_size","pack_unit","unit","sku"] as const;
+  const fields = ["group_id","department","category","group","card_by","brand","form","pack_format","pack_size","pack_unit","unit","sku","tile_label","tile_color"] as const;
   const info = Object.fromEntries(fields.map((field) => [field, String(form.get(field) ?? "").trim()])) as Record<typeof fields[number], string>;
   const groupName = String(form.get("group_name") ?? info.group).trim();
   const name = String(form.get("name") ?? "").trim() || suggestedVariantName(groupName, info);

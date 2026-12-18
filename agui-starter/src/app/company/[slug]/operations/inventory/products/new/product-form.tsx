@@ -1,5 +1,9 @@
 "use client";
 
+import { defaultPickerTileLabel, pickerTileColors, pickerTileLabelLimit } from "../../../picker-appearance";
+import { PickerTileDetails } from "../../../picker-tile-details";
+import { formatUnitLabel } from "../../../quantity-format";
+import styles from "../../../station-frame.module.css";
 import type { CatalogChoice, PlanningGroup } from "@/lib/db.types";
 import type { ProductSupplyMethod, ProductTemplateChoice } from "@/lib/operations-processing.types";
 import Link from "next/link";
@@ -37,6 +41,8 @@ export function ProductForm({ slug, productId, inventory, groups, initialGroup, 
   const [groupSave, setGroupSave] = useState({ pending: false, message: "", error: false });
   const [name, setName] = useState(product?.name ?? "");
   const [sku, setSku] = useState(product?.sku ?? "");
+  const [tileLabel, setTileLabel] = useState(source?.tile_label ?? "");
+  const [tileColor, setTileColor] = useState(source?.tile_color ?? "");
   const [stockUnit, setStockUnit] = useState(source?.base_unit ?? "Piece");
   const [whole, setWhole] = useState(source?.base_whole ?? true);
   const [rows, setRows] = useState<CountingUnitDraft[]>(() => source?.units.map((unit, index) => ({
@@ -189,6 +195,21 @@ export function ProductForm({ slug, productId, inventory, groups, initialGroup, 
       </fieldset>
 
       <fieldset disabled={pending} className={card}>
+        <legend className="px-1 font-semibold">Picker appearance</legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className={field}>Big label (optional)
+            <input name="tile_label" value={tileLabel} maxLength={pickerTileLabelLimit} placeholder="e.g. BP or #3"
+              className={stationControl} onChange={(event) => setTileLabel(event.target.value)} />
+          </label>
+          <label className={field}>Tile color
+            <select name="tile_color" value={tileColor} className={stationControl} onChange={(event) => setTileColor(event.target.value)}>
+              {pickerTileColors.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+        </div>
+        <p className="text-sm">Applies to Receive and Send. A shared tile uses the label and color that its variants have in common.</p>
+      </fieldset>
+      <fieldset disabled={pending} className={card}>
         <legend className="px-1 font-semibold">3. How you count it</legend>
         <label className={field}>Stock unit
           {product ? <input name="unit" value={stockUnit} className={stationControl} readOnly /> :
@@ -282,9 +303,19 @@ export function ProductForm({ slug, productId, inventory, groups, initialGroup, 
     <aside className={card + " lg:sticky lg:top-4"} aria-label="Live product preview">
       <h2 className="font-semibold">Live preview</h2>
       <p className="text-sm">{[department, category || "Category", groupName || "Product group"].filter(Boolean).join(" → ")}</p>
-      <div className="rounded-lg border border-border p-3">
-        <p className="text-sm">Picker card</p>
-        <p className="break-words font-semibold">{cardLabel || "Product group"}</p>
+      <div className="space-y-2" aria-label="Picker appearance preview">
+        {[{ label: "Available", status: "8 " + formatUnitLabel(stockUnit || "Unit", 8) + " available" },
+          { label: "Out of stock", status: "Out of stock" },
+          { label: "In draft", status: "8 " + formatUnitLabel(stockUnit || "Unit", 8) + " available", draft: "1 " + formatUnitLabel(stockUnit || "Unit", 1) }]
+          .map(({ label, status, draft }) => <div key={label} className="space-y-1">
+            <p className="text-sm font-medium">{label}</p>
+            <div className={styles.sheetCell} data-tile-color={tileColor || undefined} data-picked={Boolean(draft)}
+              data-stock={label === "Out of stock" ? "unavailable" : "available"}>
+              <PickerTileDetails bigLabel={tileLabel.trim() || defaultPickerTileLabel(groupName, variant.form, productName)}
+                label={productName || cardLabel || "Product group"} status={status} draft={draft}
+                action={label === "Out of stock" ? undefined : draft ? "Edit qty" : "Enter qty"} />
+            </div>
+          </div>)}
       </div>
       <div className="space-y-1">
         <p className="text-sm">Choice beside the keypad</p>

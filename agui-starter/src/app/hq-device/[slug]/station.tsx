@@ -36,40 +36,44 @@ export function DeviceStation({ slug, device }: { slug: string; device: Device }
     </form>
   </main></div>;
 
+  const branchName = device.branches[0]?.name;
+
   return <div className="agui-hq min-h-dvh" data-hq-shell data-movement-station>
     <div data-workspace-shell className="workspace-theme" data-brand-theme={resolveBrandTheme(device.branding?.theme)}>
     <div className={`${styles.page} ${styles.deviceIntro}`}>
-    {stage === "home" && <main className="hq-station-home mx-auto max-w-5xl space-y-6 px-4 py-8 sm:space-y-8 sm:px-6 sm:py-10">
-      <header className="flex items-start justify-between gap-3">
+    {stage === "home" && <main className={styles.stationHome}>
+      <header className={styles.stationHomeHeader}>
         <div className="flex min-w-0 items-center gap-3">
           {device.branding && <BusinessMark name={device.branding.name} url={device.branding.logoUrl} />}
           <div className="min-w-0">
-            <h1 className="text-3xl font-semibold tracking-tight">Inventory Control Center</h1>
-            <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm">
-              {device.branding && <span className="wrap-anywhere text-muted-foreground">{device.branding.name}</span>}
-              {device.branches[0] && <span className="hq-station-branch wrap-anywhere">{device.branches[0].name}</span>}
+            <h1 className="text-2xl font-semibold tracking-tight">Inventory Control Center</h1>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+              {device.branding && <span className={styles.stationHomeBusiness + " wrap-anywhere"}>{device.branding.name}</span>}
+              {branchName && <strong className={styles.stationHomeBranch + " wrap-anywhere"}>{branchName}</strong>}
             </p>
           </div>
         </div>
         <ThemeToggle className="size-11 shrink-0 p-0" />
       </header>
-      <div className="grid auto-rows-fr gap-3 md:grid-cols-3 md:gap-4">
-        <StationTask task="receive" onClick={() => setStage("receive")} />
-        <StationTask task="send" onClick={() => setStage("send")} />
-        <StationTask task="processing" onClick={() => setStage("processing")} />
-        {device.returns && <>
-          <StationTask task="return" onClick={() => setStage("return")} />
-          <StationTask task="checking" caption={device.returns.checkers.length ? `${device.returns.queue.length} pending` : undefined}
-            onClick={() => setStage("checking")} />
-        </>}
-        <StationTask task="stock" onClick={() => setStage("stock")} />
+      <div className={styles.stationHomeTasks}>
+        <div className="grid auto-rows-fr grid-cols-2 gap-3 sm:grid-cols-3" role="group" aria-label="Station tasks">
+          <StationTask launcher task="receive" onClick={() => setStage("receive")} />
+          <StationTask launcher task="send" onClick={() => setStage("send")} />
+          <StationTask launcher task="processing" onClick={() => setStage("processing")} />
+          {device.returns && <>
+            <StationTask launcher task="return" onClick={() => setStage("return")} />
+            <StationTask launcher task="checking" pendingCount={device.returns.checkers.length ? device.returns.queue.length : undefined}
+              onClick={() => setStage("checking")} />
+          </>}
+          <StationTask launcher task="stock" onClick={() => setStage("stock")} />
+        </div>
+        <div className={styles.stationHomeUtilities}><ReprintDispatch slug={slug} /></div>
       </div>
-      <ReprintDispatch slug={slug} />
     </main>}
-    {stage === "send" && (device.dispatchers.length ? <DispatchForm slug={slug} data={device} startInHistory={false}
+    {stage === "send" && (device.dispatchers.length ? <DispatchForm slug={slug} data={device} startInHistory={false} layout={device.layout}
       device={{ home, dispatchers: device.dispatchers, onHome: returnHome }} /> : unavailable("Send Stock"))}
     {stage === "receive" && (device.tasks?.receiving ? <ReceiveStockForm slug={slug}
-      branches={device.tasks.receiving.branches} products={device.tasks.receiving.products} canManage={false}
+      branches={device.tasks.receiving.branches} products={device.tasks.receiving.products} canManage={false} layout={device.layout}
       suppliers={[]} device={{ home, people: device.tasks.receivers, onHome: returnHome }} /> : unavailable("Receive Stock"))}
     {stage === "processing" && (device.tasks?.processing ? <ProcessingStation slug={slug} data={device.tasks.processing}
       initialView="new" device={{ home, people: device.tasks.processors, onHome: returnHome }} /> : unavailable("Processing"))}

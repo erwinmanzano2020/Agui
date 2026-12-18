@@ -7,6 +7,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { ReleaseOutcome, ReleaseRequest } from "@/app/company/[slug]/operations/hq-station/send/actions";
 import type { DeliveryLine, ReceivingDetails } from "@/app/company/[slug]/operations/types";
 import type { Database } from "@/lib/db.types";
+import { emptyPickerLayout } from "@/lib/operations-picker-layout.types";
 import type { WorkRequest } from "@/lib/operations-processing.types";
 
 const slugPattern = /^[a-z0-9-]+$/;
@@ -34,15 +35,16 @@ export async function loadPairedDevice(slug: string) {
   if (!session) return null;
   const db = await createServerSupabaseClient();
   const args = { p_slug: slug, p_session: session };
-  const [{ data, error }, { data: tasks, error: taskError }, { data: returns, error: returnError }] = await Promise.all([
+  const [{ data, error }, { data: tasks, error: taskError }, { data: returns, error: returnError }, { data: layout, error: layoutError }] = await Promise.all([
     db.rpc("operations_get_hq_device", args), db.rpc("operations_get_paired_tasks", args),
-    db.rpc("operations_paired_returns", args),
+    db.rpc("operations_paired_returns", args), db.rpc("operations_get_paired_picker_layout", args),
   ]);
   if (error) throw new Error("Could not load Inventory Control Center.");
   // The existing Send station can load while the additive migration is rolling out.
   if (taskError && taskError.code !== "PGRST202") throw new Error("Could not load station tasks.");
   if (returnError && returnError.code !== "PGRST202") throw new Error("Could not load stock returns.");
-  return data ? { ...data, tasks, returns } : null;
+  if (layoutError && layoutError.code !== "PGRST202") throw new Error("Could not load the picker layout.");
+  return data ? { ...data, tasks, returns, layout: layout ?? emptyPickerLayout } : null;
 }
 
 export async function pairHqDevice(slug: string, _state: { error?: string }, form: FormData): Promise<{ error?: string }> {

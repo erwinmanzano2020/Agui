@@ -1670,6 +1670,7 @@ export type OperationsPickerPayload = {
     category: string; section: string; section_order: number; caption: string | null; brand?: string | null;
     group_id?: string | null; department?: string | null; card_by?: OperationsCardMode | null;
     form?: string | null; pack_format?: string | null; pack_size?: number | null; pack_unit?: string | null;
+    tile_label?: string | null; tile_color?: string | null;
     units: { code: string; label: string; whole: boolean; factor?: number }[];
   }[];
 };
@@ -1912,6 +1913,11 @@ export interface Database {
       operations_saved_release_receipt: FunctionDefinition<{ p_house: string; p_release: string }, SavedReleaseReceipt | null>;
       operations_paired_last_release_receipt: FunctionDefinition<{ p_slug: string; p_session: string },
         { status: "device" | "empty" } | { status: "found"; receipt: SavedReleaseReceipt | null }>;
+      operations_get_picker_layout: FunctionDefinition<{ p_house: string }, import("./operations-picker-layout.types").PickerLayout>;
+      operations_get_paired_picker_layout: FunctionDefinition<{ p_slug: string; p_session: string }, import("./operations-picker-layout.types").PickerLayout | null>;
+      operations_save_picker_group_order: FunctionDefinition<{ p_house: string; p_revision: number; p_keys: string[] }, number>;
+      operations_save_picker_layout: FunctionDefinition<{ p_house: string; p_group: string; p_revision: number;
+        p_cards: import("./operations-picker-layout.types").PickerLayoutCard[] }, number>;
       operations_paired_stock_forecast: FunctionDefinition<{ p_slug: string; p_session: string }, StationStockForecast | null>;
       operations_paired_stock_item: FunctionDefinition<{
         p_slug: string; p_session: string; p_product: string;
@@ -2051,6 +2057,7 @@ export interface Database {
         category: string | null; section: string | null; sort_order: number | null; caption: string | null;
         group_id?: string | null; card_by?: OperationsCardMode | null;
         edit_version?: string; name_editable?: boolean; brand?: string | null; form?: string | null;
+        tile_label?: string | null; tile_color?: string | null;
         pack_format?: string | null; pack_size?: string | null; pack_unit?: string | null;
         units: { label: string; factor: string; whole: boolean }[];
       }[]>;

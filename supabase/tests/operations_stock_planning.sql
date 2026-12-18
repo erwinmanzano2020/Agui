@@ -38,6 +38,21 @@ begin
     update operations_internal.hq_releases set released_at=((today-n)::timestamp+interval '12 hours') at time zone 'Asia/Manila'
       where house_id=h and id=release;
   end loop;
+  update operations_internal.planning_branch_sources set dispatch_history_start=today-6
+  where (house_id,branch_id)=(h,hq);
+  snapshot:=public.operations_stock_planning(h,hq);
+  if not snapshot @> jsonb_build_object('products',jsonb_build_array(
+    jsonb_build_object('id',item,'available',60,'dailyUse',null,'usageDays',6,'activeDays',6))) then
+    raise exception 'Expected no rate after six completed days, with older releases still in stock history';
+  end if;
+  update operations_internal.planning_branch_sources set dispatch_history_start=today-8
+  where (house_id,branch_id)=(h,hq);
+  if not public.operations_stock_planning(h,hq) @> jsonb_build_object('products',jsonb_build_array(
+    jsonb_build_object('id',item,'available',60,'dailyUse',10.5,'usageDays',8,'activeDays',7))) then
+    raise exception 'Expected the completed day without dispatches to count toward the rate';
+  end if;
+  update operations_internal.planning_branch_sources set dispatch_history_start=today-7
+  where (house_id,branch_id)=(h,hq);
   snapshot:=public.operations_stock_planning(h,hq);
   if not snapshot @> jsonb_build_object('source','dispatch','products',jsonb_build_array(
     jsonb_build_object('id',item,'available',60,'dailyUse',12,'usageDays',7))) then

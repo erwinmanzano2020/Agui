@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { emptyPickerLayout } from "@/lib/operations-picker-layout.types";
 import { notFound } from "next/navigation";
 import { requireAuth } from "@/lib/auth/require-auth";
 import { loadBusinessBySlug } from "@/lib/workspaces/server";
@@ -13,7 +14,12 @@ export default async function StaffStation({ params }: { params: Promise<{ slug:
   const { supabase } = await requireAuth(`${root}/staff-station`);
   const house = await loadBusinessBySlug(slug);
   if (!house) notFound();
-  const { data, error } = await supabase.rpc("operations_get_picker", { p_house: house.id });
+  const [{ data, error }, layoutResult] = await Promise.all([
+    supabase.rpc("operations_get_picker", { p_house: house.id }),
+    supabase.rpc("operations_get_picker_layout", { p_house: house.id }),
+  ]);
+  if (layoutResult.error && layoutResult.error.code !== "PGRST202") notFound();
+  const layout = layoutResult.data ?? emptyPickerLayout;
   if (error?.code === "42501") notFound();
   if (error || !data) throw new Error("Could not load Staff Station.");
   const supplierResult = data.branches.length
@@ -37,7 +43,7 @@ export default async function StaffStation({ params }: { params: Promise<{ slug:
       ) : data.products.length === 0 && !data.can_manage ? (
         <p>Ask your workspace owner to add a product to inventory before receiving stock.</p>
       ) : (
-        <ReceiveStockForm branches={data.branches} products={data.products} slug={slug} canManage={data.can_manage} suppliers={suppliers} />
+        <ReceiveStockForm branches={data.branches} products={data.products} slug={slug} canManage={data.can_manage} suppliers={suppliers} layout={layout} />
       )}
     </main>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { PickerLayout } from "@/lib/operations-picker-layout.types";
 import Link from "next/link";
 import { StationNameKeyboard } from "../../station-input";
 import { ProductPicker } from "../../product-picker";
@@ -8,33 +9,30 @@ import { StationFrame } from "../../station-frame";
 import styles from "../../station-frame.module.css";
 import { StationDialog, stationControl, stationPrimary, stationSecondary } from "../../station-dialog";
 import { SelectedStock, StationQuantity, type StockLine } from "../../station-quantity";
-import { StationReceipt, StationReleaseLines, StationReviewHeading, StationReviewLines } from "../../station-summary";
+import { StationReceipt, StationReleaseLines, StationReviewLines } from "../../station-summary";
 import type { HQDispatch, PickerProduct } from "../../types";
 import { addDestination, releaseStock, type HQHandoff, type ReleaseReceipt, type ReleaseRequest } from "./actions";
+import { DispatchChoices } from "./dispatch-choices";
+import { DispatchFieldLegend, DispatchIcon } from "./dispatch-icon";
 import { confirmDeviceRelease } from "@/app/hq-device/[slug]/actions";
 
 const panel = "min-w-0 space-y-4 rounded-xl border border-border bg-card p-5 shadow-sm";
 const dispatchChoice = stationSecondary + " hq-choice relative min-h-16 min-w-0 wrap-anywhere px-7 text-lg font-semibold";
-const blankHandoff = { checkedBy: "", mode: "" as "" | HQHandoff["handoff_mode"], name: "", staffId: "" };
+const blankHandoff = { mode: "" as "" | HQHandoff["handoff_mode"], name: "", staffId: "" };
 
-function PeopleOptions({ people }: { people: HQDispatch["people"] }) {
-  return people.map((person) => <option key={person.id} value={person.id}>
-    {person.id === "self" && person.name.includes("@") ? "You" : person.name}
-    {person.id === "self" && !person.name.includes("@") ? " (you)" : person.code ? ` · ${person.code}` : ""}
-  </option>);
-}
-
-export function DispatchForm({ slug, data, startInHistory, device }: {
+export function DispatchForm({ slug, data, startInHistory, device, layout }: {
   slug: string; data: HQDispatch; startInHistory: boolean;
+  layout?: PickerLayout;
   device?: { home: string; dispatchers: { id: string; name: string }[]; onHome: () => void };
 }) {
   const [branch, setBranch] = useState(data.branches.length === 1 ? data.branches[0].id : "");
+  const [sourceChoice, setSourceChoice] = useState(branch);
   const [destination, setDestination] = useState("");
-  const [preparedBy, setPreparedBy] = useState(device ? "" : "self");
-  const [releasingBy, setReleasingBy] = useState("");
+  const [preparedBy, setPreparedBy] = useState("");
+  const [checkedBy, setCheckedBy] = useState("");
   const [additional, setAdditional] = useState<HQDispatch["destinations"]>([]);
-  const [setup, setSetup] = useState(!startInHistory);
-  const [configured, setConfigured] = useState(false);
+  const [setup, setSetup] = useState(!startInHistory && data.branches.length > 1);
+  const [configured, setConfigured] = useState(!startInHistory && data.branches.length === 1);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [options, setOptions] = useState<PickerProduct[] | null>(null);
@@ -52,7 +50,6 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
   const [pin, setPin] = useState("");
   const locked = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const [previousSetup, setPreviousSetup] = useState<{ branch: string; destination: string; preparedBy: string } | null>(null);
 
   const root = `/company/${slug}/operations`;
   const destinations = data.destinations.concat(additional.filter((extra) => !data.destinations.some((item) => item.id === extra.id)));
@@ -61,17 +58,29 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
   const selected = new Set(lines.map((line) => line.product.id));
   const branchName = data.branches.find((item) => item.id === branch)?.name;
   const destinationName = destinations.find((item) => item.id === destination)?.name;
-  const personName = (id: string) => {
+  const preparers = data.people.map(({ id, name, code }) => ({
+    id, name: id === "self" ? (name.includes("@") ? "You" : name + " (you)") : name,
+    detail: id === "self" ? undefined : code || undefined,
+  }));
+  const releasers = device?.dispatchers ?? preparers;
+  function personName(id: string) {
     const name = data.people.find((person) => person.id === id)?.name;
     return id === "self" && name?.includes("@") ? "You" : name;
-  };
-  const checkedBy = device ? releasingBy : handoff.checkedBy === "prepared" ? preparedBy : handoff.checkedBy;
+  }
+  const preparerName = personName(preparedBy);
+  const releaserName = device ? device.dispatchers.find((item) => item.id === checkedBy)?.name : personName(checkedBy);
+  const handoffName = handoff.name.trim();
+  const releaseHint = !destinationName ? "Choose a destination."
+    : !preparerName ? "Choose who prepared the stock."
+    : !releaserName ? (device ? "Choose who will release the stock." : "Choose who checked the stock.")
+    : !handoff.mode ? "Choose delivery or pickup."
+    : !handoffName ? (handoff.mode === "delivery" ? "Choose who will deliver." : "Enter the pickup name.") : "";
 
 
   useEffect(() => { if (requestId) heading.current?.focus(); }, [requestId, released]);
   useEffect(() => {
-    if (window.location.hash === "#release-history") setSetup(false);
-  }, []);
+    if (!device && window.location.hash === "#release-history") { setSetup(false); setConfigured(false); }
+  }, [device]);
 
   async function saveDestination(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -96,16 +105,15 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
     }
   }
 
-  function continueToItems(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!branchName || !hasStock || !destinationName || !personName(preparedBy)) {
-      setError(!branchName ? "Choose the source branch." : !destinationName ? "Choose a destination." : "Choose who prepared the stock.");
-      return;
-    }
-    setError("");
-    setConfigured(true);
-    setPreviousSetup(null);
-    setSetup(false);
+  const sources = data.branches.map((item) => ({
+    ...item,
+    stocked: data.balances.some((balance) => balance.branch_id === item.id && balance.quantity > 0 &&
+      data.products.some((product) => product.id === balance.house_item_id)),
+  }));
+  const sourceAvailable = sources.some((item) => item.id === sourceChoice && item.stocked);
+  function startDispatch() {
+    if (sources.length === 1) setConfigured(true);
+    else { setSourceChoice(branch); setSetup(true); }
   }
 
   function addLine(line: StockLine) {
@@ -124,9 +132,8 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
 
   async function release(confirmPin = false) {
     if (locked.current) return;
-    const handoffName = handoff.name.trim();
-    if (!submitted && (!personName(checkedBy) || !handoff.mode || !handoffName)) {
-      setError(!personName(checkedBy) ? "Choose who checked the stock." : !handoff.mode ? "Choose delivery or pickup." : "Enter the name of the person handling delivery or pickup.");
+    if (!submitted && releaseHint) {
+      setError(releaseHint);
       return;
     }
     if (device && !confirmPin) {
@@ -148,7 +155,7 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
     setError("");
     try {
       const result = device
-        ? await confirmDeviceRelease(slug, releasingBy, pin, request)
+        ? await confirmDeviceRelease(slug, checkedBy, pin, request)
         : await releaseStock(slug, request);
       if ("error" in result) {
         setError(result.error);
@@ -172,7 +179,7 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
 
   const home = device?.home ?? `${root}/hq-station`;
   const route = branchName && destinationName ? `${branchName} → ${destinationName}` : undefined;
-  const summary = `Prepared by ${personName(preparedBy) ?? ""}`;
+  const summary = `Prepared by ${preparerName ?? ""}`;
   const goHome = device ? () => { if (!locked.current && (!submitted || released)) device.onHome(); } : undefined;
   if (released) return <StationReceipt heading={heading} title="Stock released" reference={released.id} home={home} onHome={goHome}
     releaseDetails={{
@@ -182,63 +189,67 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
     }}>
     <StationReleaseLines lines={lines} />
     <div>
-      {preparedBy === checkedBy ? <p>Prepared &amp; checked by {personName(checkedBy)}</p> : <>
+      {preparedBy === checkedBy ? <p>Prepared &amp; checked by {releaserName}</p> : <>
         <p>{summary}</p>
-        <p>Checked by {personName(checkedBy)}</p>
+        <p>Checked by {releaserName}</p>
       </>}
     </div>
   </StationReceipt>;
 
-  if (requestId) return <><StationFrame home={home} onHome={goHome} title="Send stock" route={route} summary={summary}
-    actions={<>
-      {!submitted && <button type="button" className={stationSecondary} disabled={pending}
-        onClick={() => { setRequestId(""); setError(""); setPin(""); }}>Edit dispatch</button>}
-      <button type="button" className={stationPrimary} disabled={pending} onClick={() => void release()}>
-        {pending ? "Releasing…" : submitted ? "Try release again" : "Release stock"}
-      </button>
-    </>}>
-    <div className={styles.review + " " + styles.reviewSplit}>
+  if (requestId) return <><StationFrame className={styles.dispatchReview} home={home} onHome={goHome} title="Review dispatch" toolbar={{}}>
+    <div className={styles.review + " " + styles.reviewSplit} data-long={lines.length > 7}>
       <section className={styles.panel} aria-label="Review outgoing stock">
-        <StationReviewHeading heading={heading} title={`Sending stock to ${destinationName}`}
-          context={<strong>{branchName} → {destinationName}</strong>} />
-        <div className={styles.list} tabIndex={0}><StationReviewLines lines={lines} /></div>
+        <div className={styles.draftContext}>
+          <div>
+            <p className={styles.draftRoute}>{route ?? `From ${branchName}`}</p>
+            {!route && <p className="text-sm text-muted-foreground">Choose a destination in Release details.</p>}
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">Items to release</h2>
+          <span className="shrink-0 text-sm">{lines.length} {lines.length === 1 ? "item" : "items"}</span>
+        </div>
+        <div className={styles.list} tabIndex={0} role="region" aria-label="Items and quantities">
+          <StationReviewLines lines={lines} columns />
+        </div>
+        {!submitted && <div className={styles.reviewEdit}>
+          <button type="button" className={stationSecondary} disabled={pending}
+            onClick={() => { setRequestId(""); setError(""); setPin(""); }}>Edit items</button>
+        </div>}
       </section>
       <section className={styles.panel} aria-labelledby="dispatch-confirm">
-        <h2 id="dispatch-confirm" className="text-lg font-semibold">Delivery or pickup</h2>
-        {error && !pinDialog && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
+        <h2 id="dispatch-confirm" className="text-lg font-semibold">Release details</h2>
         <div className={styles.list}>
           <fieldset disabled={pending || submitted !== null} className="space-y-4">
-            {device ? <label className="block space-y-1 font-medium">
-              <span>Checked and released by</span>
-              <select className={stationControl} value={releasingBy} onChange={(event) => {
-                setReleasingBy(event.target.value); setPin(""); setError("");
-              }}>
-                <option value="">Choose who checked and will release</option>
-                {device.dispatchers.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
-              </select>
-            </label> : <label className="block space-y-1 font-medium">
-              <span>Checked by</span>
-              <select className={stationControl} value={handoff.checkedBy} onChange={(event) => {
-                setHandoff({ ...handoff, checkedBy: event.target.value }); setError("");
-              }}>
-                <option value="">Choose who checked</option>
-                <option value="prepared">Same as prepared by</option>
-                <PeopleOptions people={data.people} />
-              </select>
-            </label>}
+            <DispatchChoices label="Send to" icon="destination" popupTitle="Where are you sending the stock?"
+              placeholder="Choose destination" options={destinations} value={destination}
+              onChange={(id) => { setDestination(id); setError(""); }}
+              emptyMessage={device ? "Ask the owner to add a destination." : "Add a destination to continue."} />
+            {!device && <button type="button" className={stationSecondary} onClick={() => { setAdding(true); setError(""); }}>
+              Add destination
+            </button>}
+            <DispatchChoices label="Prepared by" icon="prepare" popupTitle="Who prepared the stock?"
+              placeholder="Choose preparer" options={preparers} value={preparedBy}
+              onChange={(id) => { setPreparedBy(id); setError(""); }}
+              emptyMessage="No staff available to prepare this dispatch." />
+            <DispatchChoices label={device ? "Checked and released by" : "Checked by"} icon="release"
+              popupTitle={device ? "Who checked and will release?" : "Who checked the stock?"}
+              placeholder={device ? "Choose releaser" : "Choose checker"} options={releasers} value={checkedBy}
+              onChange={(id) => { setCheckedBy(id); setPin(""); setError(""); }}
+              emptyMessage="No staff available to check this dispatch." />
             <fieldset className="space-y-2">
-              <legend className="font-medium">How will the stock get there?</legend>
+              <DispatchFieldLegend name="route" label="How will the stock get there?" />
               <div className="grid grid-cols-2 gap-2">
                 {([{ value: "delivery", label: "Delivery" }, { value: "pickup", label: "Pickup" }] as const).map((mode) =>
-                  <label key={mode.value} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border px-3">
+                  <label key={mode.value} className={styles.handoffChoice}>
                     <input type="radio" name="dispatch-handoff" checked={handoff.mode === mode.value}
                       onChange={() => { setHandoff({ ...handoff, mode: mode.value, name: "", staffId: "" }); setError(""); }} />
-                    {mode.label}
+                    <DispatchIcon name={mode.value} />{mode.label}
                   </label>)}
               </div>
             </fieldset>
             {handoff.mode && <fieldset className="space-y-2">
-              <legend className="font-medium">{handoff.mode === "delivery" ? "Who is delivering?" : "Who is picking up?"}</legend>
+              <DispatchFieldLegend name="person" label={handoff.mode === "delivery" ? "Who is delivering?" : "Who is picking up?"} />
               <div className="grid grid-cols-2 gap-2">
                 {handoff.mode === "delivery" && data.people.filter((person) => person.id !== "self").map((person) =>
                   <button key={person.id} type="button" aria-pressed={handoff.staffId === person.id}
@@ -253,13 +264,40 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
             </fieldset>}
           </fieldset>
         </div>
+        <div className={styles.draftFooter}>
+          {error && !pinDialog && !adding && <p role="alert" className="mb-2 text-sm text-red-700 dark:text-red-300">{error}</p>}
+          {!submitted && (releaseHint || device) && <p id="dispatch-release-hint" role="status" className="mb-2 text-sm text-muted-foreground">
+            {releaseHint || "Enter your PIN after tapping Release stock."}
+          </p>}
+          <button type="button" className={stationPrimary + " w-full"} disabled={pending || (!submitted && !!releaseHint)}
+            aria-describedby={!submitted && (releaseHint || device) ? "dispatch-release-hint" : undefined}
+            onClick={() => void release()}>
+            {pending ? "Releasing…" : submitted ? "Try release again" : "Release stock"}
+          </button>
+        </div>
       </section>
     </div>
   </StationFrame>
+  {adding && <StationDialog title="Add destination" onDismiss={pending ? undefined : () => { setAdding(false); setError(""); }}>
+    <form onSubmit={saveDestination} className="space-y-4">
+      <label className="block space-y-1 font-medium">
+        <span>Destination name</span>
+        <input className={stationControl} maxLength={120} value={name} required disabled={pending}
+          onChange={(event) => setName(event.target.value)} />
+      </label>
+      <p className="text-sm">Receiving mode · Record only</p>
+      {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" className={stationSecondary} disabled={pending}
+          onClick={() => { setAdding(false); setError(""); }}>Back to dispatch</button>
+        <button className={stationPrimary} disabled={pending}>{pending ? "Saving…" : "Save destination"}</button>
+      </div>
+    </form>
+  </StationDialog>}
   {nameKeyboard && <StationNameKeyboard label={handoff.mode === "delivery" ? "Who is delivering?" : "Who is picking up?"}
     initial={handoff.staffId ? "" : handoff.name} onDismiss={() => setNameKeyboard(false)}
     onSave={(value) => { setHandoff({ ...handoff, staffId: "", name: value }); setNameKeyboard(false); setError(""); }} />}
-  {pinDialog && <StationDialog title="Confirm release" subtitle={`${personName(checkedBy)} · ${route}`}
+  {pinDialog && <StationDialog title="Confirm release" subtitle={`${releaserName} · ${route}`}
     onDismiss={pending ? undefined : () => { setPinDialog(false); setPin(""); setError(""); }}>
     <form className="mx-auto max-w-sm space-y-3" onSubmit={(event) => { event.preventDefault(); void release(true); }}
       onKeyDown={(event) => {
@@ -302,122 +340,39 @@ export function DispatchForm({ slug, data, startInHistory, device }: {
   }
 
   return <>
-    {!configured && !setup && <button type="button" className={stationPrimary} onClick={() => setSetup(true)}>Prepare a dispatch</button>}
-    {setup && <StationDialog title={adding ? "Add destination" : "Prepare a dispatch"} dispatchSetup={!adding}
-      onDismiss={!adding && (startInHistory || previousSetup) ? () => {
-        if (previousSetup) {
-          setBranch(previousSetup.branch); setDestination(previousSetup.destination); setPreparedBy(previousSetup.preparedBy);
-        }
-        setPreviousSetup(null); setError(""); setSetup(false);
-      } : undefined}>
-      {adding ? <form onSubmit={saveDestination} className="space-y-4">
-        <label className="block space-y-1 font-medium">
-          <span>Destination name</span>
-          <input className={stationControl} maxLength={120} value={name} required disabled={pending}
-            onChange={(event) => setName(event.target.value)} />
-        </label>
-        <p className="text-sm">Receiving mode · Record only</p>
-        {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={stationSecondary} disabled={pending}
-            onClick={() => { setAdding(false); setError(""); }}>Back to dispatch</button>
-          <button className={stationPrimary} disabled={pending}>{pending ? "Saving…" : "Save destination"}</button>
+    {!configured && !setup && <button type="button" className={stationPrimary} onClick={startDispatch}>Prepare a dispatch</button>}
+    {setup && <StationDialog title="Choose a source branch" onDismiss={configured || startInHistory ? () => setSetup(false) : undefined}>
+      <fieldset className="space-y-2">
+        <legend className="sr-only">Send from</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {sources.map((item) => <button key={item.id} type="button" aria-pressed={sourceChoice === item.id}
+            className={dispatchChoice} onClick={() => setSourceChoice(item.id)}>
+            {item.name}{!item.stocked && <span className="block text-sm font-normal">No stock available</span>}
+          </button>)}
         </div>
-      </form> : <form onSubmit={continueToItems} noValidate className="space-y-5">
-        <div className="hq-soft-panel grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 rounded-xl border p-4">
-          <div className="min-w-0">
-            <p className="font-medium">From</p>
-            <p className="wrap-anywhere text-xl font-semibold">{branchName || "Choose a source branch"}</p>
-          </div>
-          <span className="text-xl" aria-hidden="true">→</span>
-          <div className="min-w-0">
-            <p className="font-medium">To</p>
-            <p className="wrap-anywhere text-xl font-semibold">{destinationName || "Choose a destination"}</p>
-          </div>
-        </div>
-        <div className="grid items-start gap-x-7 gap-y-5 sm:grid-cols-2">
-          <div className="min-w-0 space-y-4">
-            {!device &&
-              <fieldset className="space-y-2">
-                <legend className="text-lg font-semibold">Send from</legend>
-                <div className="grid grid-cols-2 gap-2">
-                  {data.branches.map((item) => {
-                    const stocked = data.balances.some((balance) => balance.branch_id === item.id && balance.quantity > 0 &&
-                      data.products.some((product) => product.id === balance.house_item_id));
-                    return <button key={item.id} type="button" aria-pressed={branch === item.id}
-                      className={dispatchChoice}
-                      onClick={() => { setBranch(item.id); setError(""); }}>
-                      {item.name}{!stocked && <span className="block text-sm font-normal">No stock available</span>}
-                    </button>;
-                  })}
-                </div>
-              </fieldset>}
-            {device ? <fieldset className="space-y-2">
-              <legend className="text-lg font-semibold">Who prepared the stock?</legend>
-              <div className="grid max-h-[35dvh] grid-cols-2 gap-2 overflow-y-auto">
-                {data.people.map((person) => <button key={person.id} type="button" aria-pressed={preparedBy === person.id}
-                  className={dispatchChoice}
-                  onClick={() => { setPreparedBy(person.id); setError(""); }}>
-                  {person.name}{preparedBy === person.id && <span className="absolute right-2 top-2" aria-hidden="true">✓</span>}
-                </button>)}
-              </div>
-            </fieldset> : branch && hasStock && <label className="block space-y-1 font-medium">
-              <span>Prepared by</span>
-              <select className={stationControl} value={preparedBy} onChange={(event) => setPreparedBy(event.target.value)}>
-                <PeopleOptions people={data.people} />
-              </select>
-            </label>}
-            {noStock && <div className="space-y-2 text-sm">{receiveStock}</div>}
-          </div>
-          <fieldset className="min-w-0 space-y-2" disabled={!branch || !hasStock}>
-            <legend className="text-lg font-semibold">Send to</legend>
-            <div className="grid max-h-[35dvh] grid-cols-2 gap-2 overflow-y-auto">
-              {destinations.map((item) => <button key={item.id} type="button" aria-pressed={destination === item.id}
-                className={dispatchChoice}
-                onClick={() => { setDestination(item.id); setError(""); }}>
-                {item.name}{destination === item.id && <span className="absolute right-2 top-2" aria-hidden="true">✓</span>}
-              </button>)}
-              {!device && <button type="button" className={stationSecondary + " min-h-16 border-dashed"}
-                onClick={() => { setAdding(true); setError(""); }}>+ Add destination</button>}
-            </div>
-            {device && !destinations.length && <p className="text-sm">Ask the owner to add a destination.</p>}
-          </fieldset>
-        </div>
-        {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
-        <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-border bg-card pt-3">
-          {!configured && (device ? <button type="button" className={stationSecondary + " min-h-12"} onClick={goHome}>Back to Inventory Control Center</button> :
-            <Link href={home} className={stationSecondary + " inline-flex min-h-12 items-center !text-inherit"}>Back to Inventory Control Center</Link>)}
-          <button className={stationPrimary + " min-h-12 px-6"} disabled={!branch || !hasStock || !destination || !personName(preparedBy)}>Choose items</button>
-        </div>
-      </form>}
+      </fieldset>
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        {!configured && <Link href={home} className={stationSecondary + " inline-flex items-center !text-inherit"}>Back to Inventory Control Center</Link>}
+        <button type="button" className={stationPrimary} disabled={!sourceAvailable}
+          onClick={() => { setBranch(sourceChoice); setConfigured(true); setSetup(false); setError(""); setErrorProduct(""); }}>Choose items</button>
+      </div>
     </StationDialog>}
-    {configured && <StationFrame className={styles.widePicker} home={home} onHome={goHome} title="Send stock" route={route} summary={summary}
-      change={<button type="button" aria-label="Change dispatch details" className={stationSecondary} onClick={() => {
-        setPreviousSetup({ branch, destination, preparedBy });
-        setSetup(true); setError(""); setErrorProduct("");
-      }}>Change</button>}
-      actions={<>
-        {options && <span className="self-center text-sm">Add or cancel the current item first.</span>}
-        {!lines.length && !options && <span className="self-center text-sm">Choose an item and enter its quantity.</span>}
-        <button type="button" className={stationPrimary + " w-full sm:w-auto"} disabled={!lines.length || !!options}
-          onClick={() => { setError(""); setErrorProduct(""); setRequestId(crypto.randomUUID()); }}>Review</button>
-      </>}>
-      <div className={styles.panels}>
-        <section className={styles.panel + " " + styles.picker} aria-labelledby="send-picker">
-          {hasStock ? <ProductPicker products={data.products} lines={lines} stock={onHand} query={query} setQuery={setQuery} onSelect={setOptions}
-            compact={{ workspace: slug, headingId: "send-picker" }} /> : <>
-            <h2 id="send-picker" className="text-lg font-semibold">Pick products</h2>
-            <p>No stock to send from {branchName}.</p>
-            {receiveStock}
-          </>}
-        </section>
-        <section className={styles.panel + " " + styles.selected} aria-labelledby="selected-stock">
-          <SelectedStock lines={lines} error={error} errorProduct={errorProduct}
+    {configured && <ProductPicker products={hasStock ? data.products : []} lines={lines} stock={onHand}
+      query={query} setQuery={setQuery} onSelect={setOptions} compact={{
+        workspace: slug, layout, headingId: "send-picker",
+        frame: { home, onHome: goHome, title: "Send stock" },
+        emptyPicker: !hasStock && <><p>No stock to send from {branchName}.</p>{receiveStock}</>,
+        receipt: <section className={styles.panel + " " + styles.selected} aria-labelledby="selected-stock">
+          <SelectedStock lines={lines}
+            context={!device && sources.length > 1 ? {
+              title: `From ${branchName}`,
+              change: { label: "Change source branch", onClick: startDispatch },
+            } : undefined}
+            quantityOpen={Boolean(options)} onReview={() => { setError(""); setErrorProduct(""); setRequestId(crypto.randomUUID()); }} error={error} errorProduct={errorProduct}
             onEdit={(product) => setOptions([product])}
             onRemove={(id) => { setLines((current) => current.filter((line) => line.product.id !== id)); setError(""); setErrorProduct(""); }} />
-        </section>
-      </div>
-    </StationFrame>}
+        </section>,
+      }} />}
     {configured && options && <StationQuantity options={options} initial={lines} stock={onHand}
       onAdd={addLine} onDismiss={() => setOptions(null)} />}
   </>;
