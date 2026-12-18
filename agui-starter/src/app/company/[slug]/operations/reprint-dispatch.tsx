@@ -11,7 +11,13 @@ export function ReprintDispatch({ slug, releaseId }: { slug: string; releaseId?:
   const [open, setOpen] = useState(false);
   const label = releaseId ? "Reprint receipt" : "Reprint last receipt";
   return <>
-    <button type="button" className={stationSecondary + " min-h-12"} onClick={() => setOpen(true)}>{label}</button>
+    <button type="button" className={stationSecondary + " min-h-12 inline-flex items-center gap-2"} onClick={() => setOpen(true)}>
+      {!releaseId && <svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24"
+        fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7l-2-1-2 1-2-1-2 1-2-1-2 1zM6 11h1m2 6h6" />
+      </svg>}
+      {label}
+    </button>
     {open && <ReceiptDialog slug={slug} releaseId={releaseId} label={label} close={() => setOpen(false)} />}
   </>;
 }

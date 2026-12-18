@@ -26,9 +26,13 @@ export function formatUnitLabel(label: string, amount: number) {
   return normalized + unitSuffix(normalized, amount);
 }
 
-export function showQuantities({ product, entries }: StockLine) {
+export function quantityParts({ product, entries }: StockLine) {
   return productUnits(product).filter((unit) => entries[unit.code])
-    .map((unit) => `${entries[unit.code]} ${formatUnitLabel(unit.label, Number(entries[unit.code]))}`).join(" + ");
+    .map((unit) => `${entries[unit.code]} ${formatUnitLabel(unit.label, Number(entries[unit.code]))}`);
+}
+
+export function showQuantities(line: StockLine) {
+  return quantityParts(line).join(" + ");
 }
 
 const number = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 3 });

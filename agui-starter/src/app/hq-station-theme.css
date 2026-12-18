@@ -107,15 +107,6 @@
     line-height: 1.4;
   }
 
-  [data-movement-station] .hq-station-home {
-    max-width: 84rem;
-    padding-block-start: clamp(4rem, 12vh, 9rem);
-  }
-  [data-movement-station] .hq-station-home .hq-task {
-    min-height: 13rem;
-    padding: 1.5rem;
-  }
-  [data-movement-station] .hq-station-home .hq-task-icon { width: 3.75rem; height: 3.75rem; }
   [data-movement-station] .hq-processing-workspace { max-width: 84rem; }
 }
 

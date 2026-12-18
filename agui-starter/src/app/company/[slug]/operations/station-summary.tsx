@@ -5,15 +5,27 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import { stationPrimary, stationSecondary } from "./station-controls";
 import { productUnits, showQuantities, StockProductLabel, type StockLine } from "./station-quantity";
+import { quantityParts } from "./quantity-format";
 import styles from "./station-frame.module.css";
 
-export function StationReviewLines({ lines, emphasizeVariant = false }: { lines: StockLine[]; emphasizeVariant?: boolean }) {
-  return <ul className="divide-y divide-border">
-    {lines.map((line) => <li key={line.product.id} className="flex items-start justify-between gap-3 py-3">
-      <StockProductLabel product={line.product} emphasizeVariant={emphasizeVariant} />
-      <strong className="max-w-[48%] shrink-0 text-right text-lg tabular-nums">{showQuantities(line)}</strong>
-    </li>)}
-  </ul>;
+export function StationReviewLines({ lines, emphasizeVariant = false, columns = false }: {
+  lines: StockLine[]; emphasizeVariant?: boolean; columns?: boolean;
+}) {
+  return <>
+    {columns && <div className={styles.reviewColumns + " border-y border-border py-2 text-sm font-semibold"} aria-hidden="true">
+      <span>Item</span><span className="text-right">Quantity</span>
+    </div>}
+    <ul className="divide-y divide-border">
+      {lines.map((line) => <li key={line.product.id} className={
+        (columns ? styles.reviewColumns : "flex items-start justify-between gap-3") + " py-3"
+      }>
+        <StockProductLabel product={line.product} emphasizeVariant={emphasizeVariant} compactReceipt={columns} />
+        {columns ? <strong className="grid gap-1 break-words text-right text-lg tabular-nums">
+          {quantityParts(line).map((part, index) => <span key={index}>{part}</span>)}
+        </strong> : <strong className="max-w-[48%] shrink-0 text-right text-lg tabular-nums">{showQuantities(line)}</strong>}
+      </li>)}
+    </ul>
+  </>;
 }
 
 export function StationReleaseLines({ lines }: { lines: StockLine[] }) {

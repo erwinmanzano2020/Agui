@@ -202,3 +202,69 @@ Owners and inventory managers can add reusable Units, Departments, Categories, B
 Bulk edit lets managers filter by group and review changed fields before submitting one atomic save of up to 100 rows. The existing product editor validates the saved version and enforces duplicate and unit rules. Any invalid row cancels the entire batch. Base units stay locked in ordinary edits.
 
 VVS Aurora Sliced #3 is a separately approved zero-stock unit correction. The original physical count remains 0 pieces, and the audited catalog now uses Box. If an approved zero count exists, planning carries that zero forward under the corrected label. The private correction rejects existing stock movements, opening records, pending counts, supply plans, or active processing references that require a separate migration.
+
+### Official HQ forecast start
+
+Dec 13, 2026 is the owner-confirmed start of regular dispatch recording for VVS HQ. Usage counts completed Manila calendar days from the cutoff within the existing lookback windows, including days with zero dispatches. The existing minimum of seven completed days and three dispatch days still applies. Stock balances, earlier Movement History, and forecasts for other branches retain their existing logic. The migration sets the cutoff for live VVS HQ and the local VVS fixture when the branch uses dispatch history.
+
+### Receive and Send picker layout
+
+The Receive and Send pickers use a white surface in light mode with clearly tappable product tiles. Each group occupies its own section in a single vertical sequence. Wide landscape layouts show up to three tiles per row. Tiles display the form or product label, availability where applicable, and the next action. All categories share one horizontally scrollable row, with pinned categories near the start. On wide landscape displays, the narrow Jump to group index jumps to the corresponding heading and follows the same search, department, category and stock filters as the list. The selected items panel and quantity entry use the existing station controls.
+
+The Jump to group buttons place the target heading about one quarter down the scroll area when space allows. A highlight identifies the latest jump. Categories and group shortcuts have visible button surfaces. The left Draft receipt shows selected product details, counting units and quantity, with the existing edit and remove actions available before Review.
+
+### Picker appearances and stock states
+
+Product setup saves an optional short label and a palette color with the catalog variant. The same setting appears in both Receive and Send, and the preview shows available, out-of-stock, and draft states. Shared tiles use a common appearance when their variants agree. Egg sizes show short labels in a fixed large-to-small order. Send uses gray for disabled out-of-stock tiles. Receive accepts new inventory for those same products. The draft shows explicit quantities and the Review button counts selected lines. The migration uses the existing manager-checked catalog save and scoped picker projections. No stock history or receipts are changed.
+
+### Editing the shared picker layout
+
+Signed-in inventory managers can turn on Edit layout from the Receive or Send picker. Tapping a card opens its group editor with touch controls to move it earlier or later and set a shared title and color. Saving updates the House-wide layout used by both pickers. Paired devices read it through the validated station session. Editing on the paired device also requires a manager session for that workspace. Product-level appearance remains the fallback, egg sizes retain their default order until a manager saves a layout, and new cards in a customized group go to the end. Group saves reject stale revisions. Layout settings leave draft quantities and the stock ledger intact.
+
+### Touchscreen picker and group ordering
+
+Receive and Send share a three-column grid on wide landscape displays. The group index sits on the left and jumps to the selected heading about one quarter down the picker where space allows. The draft receipt sits on the right. In-stock tiles use a white surface in light mode, with a centered label in the configured color. Send out-of-stock tiles use a gray surface.
+
+Managers can drag group and card handles in Edit layout or use the move buttons. Group order is saved for the House and applies to both Receive and Send. Card order is saved within each group. Each save checks its revision, and the device uses its existing House-scoped session to read the layout. Saving the layout only writes presentation settings.
+
+### Picker readability and touch feedback
+
+The product group highlight follows the picker scroll position. Group shortcuts still target the quarter-height reading line. The category row provides the All products filter. Cards keep their saved positions and emphasize brand and quantity under the centered label. A grouped stock card states how many choices are available. Review is inside the draft footer, and the editor indicates when changes are unsaved.
+
+The draft lists mixed-unit amounts on separate lines in counting order. For a touchscreen smoke check, jump to Hamleg, select the exact brand and enter 2 boxes. Then pick Medium Eggs in case, tray and piece units, edit the quantity from the draft and open Review.
+
+### Picker header and draft context
+
+The Receive and Send picker top bar contains station navigation, the picker title and product search with its touch keyboard. The draft header displays the dispatch route and preparer or the receiving location and receiving details. Change opens the existing setup dialog from the draft. Review stays at the bottom of the draft.
+
+### Standalone group navigation
+
+The wide Receive and Send pickers place Jump to group, the product picker and the draft in separate panels. Categories stay in one row with scroll buttons when needed. Department and stock filters sit directly below the category row. Pin categories opens from Station options and continues to save on this device.
+
+### Send stock defaults
+
+The wide picker places the draft on the left, product tiles in the center and Jump to group on the right. Send starts with In stock. All stock shows unavailable tiles, and the empty filter state offers Show all stock without clearing the search. Receive displays all catalog items.
+
+### Picker card and group list polish
+
+Product headings have a gap above their tiles and a larger gap between groups. Normal tiles show stock or the number of choices and preserve the in-draft status. Tapping anywhere on an available tile opens the existing choice or quantity dialog. Edit layout retains its Edit card label. Jump to group uses full-width text rows and a thin scroll thumb on a transparent track.
+
+### Send dispatch review
+
+Send Review places the dispatch route, preparer, items and quantities in the left panel. Release details and the release action share the right panel. The action indicates the next required field and unlocks after the checker, handoff method and handoff name are present. On a paired station, Release stock opens the existing PIN confirmation. Editing items and canceling PIN entry preserve the draft.
+
+### Pick before dispatch details
+
+Send starts in the picker when the source branch is fixed. When more than one source is available, the operator chooses a source before picking from its stock. Review requires an explicit destination, preparer and checker before handoff and release. Paired stations use the permitted releaser list and that person's existing PIN confirmation. The review route updates with the chosen destination. The details and draft survive edits to the item list. A short review sits below the toolbar with room for handoff choices to expand downward.
+
+### Review field icons and staff pickers
+
+Dispatch Review pairs the field labels with distinct SVG icons. Prepared by and Checked and released by open separate staff pickers. A tap selects the name and returns to Review, and longer lists offer search with the station keyboard. Small destination lists and the Delivery and Pickup options stay inline. The releaser choices and PIN confirmation continue to use the station's existing permissions.
+
+The Send picker omits the source and destination reminder on fixed-source stations. Review shows and collects the destination. The source control remains available when the signed-in sender can choose among multiple source branches.
+
+### Paired ICC Home polish
+
+The paired Home uses the station green toolbar and shows the branch beside the business name. The six tasks keep their fixed positions and use larger warehouse icons and labels. For Checking shows a highlighted count when work is pending. Reprint last receipt stays one tap away in the utility row below the grid.
+
+The paired Home uses a white canvas in light mode, a slim business and branch header, and a compact grid of large icons with centered labels. The full icon-and-label area opens the task. For Checking adds a count badge when work is pending. The labeled reprint shortcut sits beneath the grid at its right edge.

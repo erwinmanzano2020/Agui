@@ -1,5 +1,6 @@
 "use client";
 
+import type { PickerLayout } from "@/lib/operations-picker-layout.types";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ProductPicker } from "../product-picker";
@@ -23,12 +24,13 @@ type Draft = { branch: string; lines: DeliveryLine[]; request: string; details: 
 type Problem = { product?: string; message: string };
 type Step = "entry" | "add-product" | "review" | "done";
 
-export default function ReceiveStockForm({ slug, branches, products, canManage, suppliers, device }: {
+export default function ReceiveStockForm({ slug, branches, products, canManage, suppliers, device, layout }: {
   slug: string;
   branches: PickerData["branches"];
   products: PickerProduct[];
   canManage: boolean;
   suppliers: string[];
+  layout?: PickerLayout;
   device?: { home: string; people: StationOperator[]; onHome: () => void };
 }) {
   const [branch, setBranch] = useState(branches.length === 1 ? branches[0].id : "");
@@ -184,30 +186,27 @@ export default function ReceiveStockForm({ slug, branches, products, canManage, 
       </form>
     </StationDialog>}
 
-    {configured && <StationFrame className={styles.widePicker} home={home} onHome={device?.onHome} title="Receive stock"
-      route={selectedBranch?.name} summary={description}
-      change={<button type="button" aria-label="Change delivery details" className={stationSecondary} onClick={() => {
-          setPreviousSetup({ branch, details }); setSetup(true);
-        }}>Change</button>}
-      actions={<>
-        {options && <span className="self-center text-sm">Add or cancel the current item first.</span>}
-        {!lines.length && !options && <span className="self-center text-sm">Choose an item and enter its quantity.</span>}
-        <button type="button" className={stationPrimary + " w-full sm:w-auto"} disabled={!lines.length || !!options} onClick={review}>Review</button>
-      </>}>
-      <div className={styles.panels}>
-        <section className={styles.panel + " " + styles.picker} aria-labelledby="receive-picker">
-          <ProductPicker products={availableProducts} lines={lines} query={query} setQuery={setQuery} onSelect={setOptions}
-            compact={{ workspace: slug, headingId: "receive-picker", action: canManage && lines.length < limit &&
-              <button type="button" aria-label="Add missing product" title="Add missing product"
-                className="size-11 shrink-0 rounded-lg border border-border text-xl" onClick={() => setStep("add-product")}>+</button> }} />
-        </section>
-        <section className={styles.panel + " " + styles.selected} aria-labelledby="selected-stock">
-          <SelectedStock lines={lines} error={problem?.message} errorProduct={problem?.product}
+    {configured && <ProductPicker products={availableProducts} lines={lines}
+      query={query} setQuery={setQuery} onSelect={setOptions} compact={{
+        workspace: slug, layout, headingId: "receive-picker",
+        frame: { home, onHome: device?.onHome, title: "Receive stock" },
+        action: canManage && lines.length < limit && <button type="button" aria-label="Add missing product"
+          title="Add missing product" className="size-11 shrink-0 rounded-lg border border-border text-xl"
+          onClick={() => setStep("add-product")}>+</button>,
+        receipt: <section className={styles.panel + " " + styles.selected} aria-labelledby="selected-stock">
+          <SelectedStock lines={lines}
+            context={{
+              title: selectedBranch?.name, summary: description,
+              change: { label: "Change delivery details", onClick: () => {
+                setPreviousSetup({ branch, details });
+                setSetup(true);
+              } },
+            }}
+            quantityOpen={Boolean(options)} onReview={review} error={problem?.message} errorProduct={problem?.product}
             onEdit={(product) => setOptions([product])}
             onRemove={(id) => { setLines((current) => current.filter((line) => line.product.id !== id)); setProblem(null); }} />
-        </section>
-      </div>
-    </StationFrame>}
+        </section>,
+      }} />}
     {configured && options && <StationQuantity options={options} initial={lines} delivery
       onAdd={addLine} onDismiss={() => setOptions(null)} />}
   </>;

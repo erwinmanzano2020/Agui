@@ -3,10 +3,10 @@
 import { useId, useRef, useState } from "react";
 import { StationDialog, stationControl, stationPrimary, stationSecondary } from "./station-dialog";
 import type { PickerProduct } from "./types";
-import { pickerCardLabel, pickerVariantLabel } from "./catalog-guide";
+import { packSizeLabel, pickerCardLabel, pickerVariantLabel } from "./catalog-guide";
 import styles from "./station-frame.module.css";
 
-import { describeAvailable, formatUnitLabel, productUnits, showQuantities, type StockAvailability, type StockLine } from "./quantity-format";
+import { describeAvailable, formatUnitLabel, productUnits, quantityParts, type StockAvailability, type StockLine } from "./quantity-format";
 export { describeAvailable, formatStockQuantity, formatUnitLabel, productUnits, showQuantities } from "./quantity-format";
 export type { StockAvailability, StockLine } from "./quantity-format";
 
@@ -205,31 +205,53 @@ export function StockProductLabel({ product, emphasizeVariant = false, compactRe
   </div>;
 }
 
-export function SelectedStock({ lines, error, errorProduct, onEdit, onRemove }: {
+export function SelectedStock({ lines, error, errorProduct, onEdit, onRemove, onReview, quantityOpen, context }: {
   lines: StockLine[];
   error?: string;
   errorProduct?: string;
   onEdit: (product: PickerProduct) => void;
   onRemove: (id: string) => void;
+  onReview: () => void;
+  quantityOpen: boolean;
+  context?: { title?: string; summary?: string; change?: { label: string; onClick: () => void } };
 }) {
   return <>
     <div className="flex items-baseline justify-between gap-2">
-      <h2 id="selected-stock" className="text-lg font-semibold">Selected items</h2>
+      <h2 id="selected-stock" className="text-lg font-semibold">Draft receipt</h2>
       <span className="text-sm">{lines.length} {lines.length === 1 ? "item" : "items"}</span>
     </div>
-    {!lines.length && <p className="text-sm">Tap a product to enter its quantity.</p>}
+    {context && <div className={styles.draftContext}>
+      <div>
+        {context.title && <p className={styles.draftRoute}>{context.title}</p>}
+        {context.summary && <p className="text-sm text-muted-foreground">{context.summary}</p>}
+      </div>
+      {context.change && <button type="button" aria-label={context.change.label}
+        className={stationSecondary} onClick={context.change.onClick}>Change</button>}
+    </div>}
+    {!lines.length && <p className="text-sm text-muted-foreground">Tap a product and enter a quantity to add it here.</p>}
+    {lines.length > 0 && <div className={styles.draftReceiptColumns + " border-y border-border py-2 text-sm font-semibold"} aria-hidden="true">
+      <span>Item</span><span className="text-right">Quantity</span>
+    </div>}
     {error && !errorProduct && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
-    <ul className={styles.list + " divide-y divide-border"} tabIndex={lines.length ? 0 : undefined}>
+    <ul className={styles.list + " divide-y divide-border"} aria-label="Items on the draft receipt" tabIndex={lines.length ? 0 : undefined}>
       {lines.map((line) => {
         const variant = stockVariant(line.product);
         const label = variant ? `${line.product.name}, ${variant}` : line.product.name;
-        const amount = showQuantities(line);
+        const parts = quantityParts(line);
+        const amount = parts.join(" + ");
         return <li key={line.product.id} className="py-2">
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(4.75rem,32%)_2.75rem] items-center gap-1.5">
-            <StockProductLabel product={line.product} />
+          <div className={styles.draftReceiptColumns + " items-center"}>
+            {line.product.group_id && line.product.brand && line.product.form ? <div className="min-w-0 break-words">
+              <strong className="block">{line.product.section}</strong>
+              <p className="text-sm">{[line.product.brand, line.product.form,
+                line.product.pack_size && line.product.pack_unit && packSizeLabel(line.product)].filter(Boolean).join(" · ")}</p>
+            </div> : <StockProductLabel product={line.product} compactReceipt />}
             <button type="button" aria-label={`Edit ${label}, ${amount}`}
-              className="min-h-11 min-w-0 break-words rounded-lg border border-border px-2 py-1 text-sm font-medium"
-              onClick={() => onEdit(line.product)}>{amount} <span aria-hidden="true">▾</span></button>
+              className={styles.draftQuantity + " min-h-11 min-w-0 break-words rounded-lg border border-border px-2 py-1 text-right text-sm font-semibold tabular-nums"}
+              onClick={() => onEdit(line.product)}>
+              <span className="grid gap-0.5">{parts.map((part, index) => <span key={index}>{part}</span>)}</span>
+              <span aria-hidden="true">▾</span>
+            </button>
             <button type="button" className="min-h-11 min-w-11 rounded-lg text-xl opacity-65 hover:bg-black/5 hover:opacity-100"
               aria-label={`Remove ${label}`} title={`Remove ${label}`}
               onClick={() => onRemove(line.product.id)}>×</button>
@@ -238,5 +260,9 @@ export function SelectedStock({ lines, error, errorProduct, onEdit, onRemove }: 
         </li>;
       })}
     </ul>
+    <div className={styles.draftFooter}>
+      <button type="button" className={stationPrimary + " w-full"} disabled={!lines.length || quantityOpen}
+        onClick={onReview}>{lines.length ? `Review · ${lines.length} ${lines.length === 1 ? "item" : "items"}` : "Review"}</button>
+    </div>
   </>;
 }
