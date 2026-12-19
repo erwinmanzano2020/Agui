@@ -102,6 +102,7 @@ export function ProductPicker({ products, lines, stock, onSelect, query, setQuer
     const local = localLayouts[key];
     const saved = local && local.revision > (incoming?.revision ?? 0) ? local : incoming;
     const cardSettings = new Map(saved?.cards.map((card, position) => [card.key, { ...card, position }]));
+    const color = compact.layout?.group_colors?.[key];
     if (/^eggs?$/i.test(section.title.trim())) {
       section.choices.sort(([a], [b]) => eggPickerSize([a.form, a.caption, a.name]).rank - eggPickerSize([b.form, b.caption, b.name]).rank);
     }
@@ -109,10 +110,10 @@ export function ProductPicker({ products, lines, stock, onSelect, query, setQuer
     section.choices.sort((a, b) => positionOf(a) - positionOf(b));
     for (const options of section.choices) {
       const cardKey = pickerLayoutCardKey(options);
-      const appearance = pickerLayoutAppearance(section.title, options, cardSettings.get(cardKey)?.appearance);
+      const appearance = pickerLayoutAppearance(section.title, options, cardSettings.get(cardKey)?.appearance, color);
       for (const option of options) layoutCards.set(option.id, { group: key, key: cardKey, options, appearance });
     }
-    return { ...section, saved, key };
+    return { ...section, saved, key, color };
   }) : [];
   const incomingOrder = compact?.layout?.group_order;
   const groupOrder = localGroupOrder && localGroupOrder.revision > (incomingOrder?.revision ?? 0) ? localGroupOrder : incomingOrder;

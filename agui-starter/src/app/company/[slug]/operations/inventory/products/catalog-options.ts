@@ -3,7 +3,7 @@ import type { CatalogGroup, PickerSettings } from "../../types";
 
 export const catalogOptionKinds = [
   ["unit", "Units"], ["department", "Departments"], ["category", "Categories"],
-  ["brand", "Brands"], ["form", "Forms / Sizes"],
+  ["brand", "Brands"], ["product_line", "Product lines"], ["form", "Variants"],
 ] as const satisfies ReadonlyArray<readonly [CatalogChoice["kind"], string]>;
 
 const defaultUnits = ["Box", "Piece", "kg", "g", "Case", "Tray", "Sack", "Pack", "Bag", "Liter", "mL", "Unit"];
@@ -25,9 +25,13 @@ export function optionValues(values: (string | null | undefined)[], selected = "
 }
 
 export function catalogOptions(saved: CatalogChoice[], groups: CatalogGroup[], products: PickerSettings[]) {
-  const entries: CatalogChoice[] = [...saved];
+  const keyFor = ({ kind, parent, label }: CatalogChoice) => JSON.stringify([kind, parent, label.toLowerCase()]);
+  const entries = new Map(saved.map((entry) => [keyFor(entry), entry]));
   const add = (kind: CatalogChoice["kind"], label?: string | null, parent = "") => {
-    if (label?.trim()) entries.push({ kind, parent: parent.trim().toLowerCase(), label: label.trim() });
+    if (!label?.trim()) return;
+    const entry = { kind, parent: parent.trim().toLowerCase(), label: label.trim() };
+    const key = keyFor(entry);
+    if (!entries.has(key)) entries.set(key, entry);
   };
   defaultUnits.forEach((label) => add("unit", label));
   for (const group of groups) {
@@ -36,15 +40,16 @@ export function catalogOptions(saved: CatalogChoice[], groups: CatalogGroup[], p
   }
   for (const product of products) {
     add("brand", product.brand);
+    add("product_line", product.product_line);
     add("form", product.form);
     add("unit", product.base_unit);
     add("unit", product.pack_unit);
     product.units.forEach((unit) => add("unit", unit.label));
   }
-  return entries;
+  return [...entries.values()];
 }
 
 export function choicesFor(entries: CatalogChoice[], kind: CatalogChoice["kind"], parent = "", selected = "") {
-  return optionValues(entries.filter((entry) => entry.kind === kind && entry.parent === parent.trim().toLowerCase())
+  return optionValues(entries.filter((entry) => !entry.archived && entry.kind === kind && entry.parent === parent.trim().toLowerCase())
     .map((entry) => entry.label), selected, kind === "unit");
 }

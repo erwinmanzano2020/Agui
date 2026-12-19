@@ -49,7 +49,7 @@ export function orderedPickerSections(sections: ReturnType<typeof collectPickerS
     .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title) || a.key.localeCompare(b.key));
 }
 
-function groupOptions(items: PickerProduct[]) {
+export function groupOptions(items: PickerProduct[]) {
   const cardMode = items[0]?.card_by;
   const groups = new Map<string, PickerProduct[]>();
   for (const item of items) {

@@ -268,3 +268,21 @@ The Send picker omits the source and destination reminder on fixed-source statio
 The paired Home uses the station green toolbar and shows the branch beside the business name. The six tasks keep their fixed positions and use larger warehouse icons and labels. For Checking shows a highlighted count when work is pending. Reprint last receipt stays one tap away in the utility row below the grid.
 
 The paired Home uses a white canvas in light mode, a slim business and branch header, and a compact grid of large icons with centered labels. The full icon-and-label area opens the task. For Checking adds a count badge when work is pending. The labeled reprint shortcut sits beneath the grid at its right edge.
+
+The paired and signed-in station screens use white canvases and panels in light mode. The Home launcher uses white icon tiles with green press feedback, and the picker and review toolbars use a thin divider. Shared dialogs keep a dimmed backdrop and touch feedback. The stock viewer uses alternating neutral group surfaces and a stronger divider between products. Availability, draft, selection, and warning styles remain distinct. Dark mode uses dark surfaces.
+
+### Product lines and counting-unit codes
+
+Add and Edit Product accept an optional Product Line and a Variant such as Pork, Sliced #3, or Medium. Variant uses the existing form field for picker grouping and processing rules. Product Line participates in catalog variant uniqueness within its House and group. When a line is present, a blank Display Name generates the brand, variant, line, and pack size, for example Gemma Pork Siomai · 1 kg. Existing names remain editable overrides. For automatically named records, the form generates an updated name when the manager saves revised details.
+
+The base counting unit and each additional unit can store an optional SKU and barcode. Each unit SKU and barcode must be unique within its House, and barcodes are stored as text to preserve leading zeroes. The product SKU remains a separate catalog field. Unit codes are catalog configuration. Scanner integration can use them in a later release. For Gemma Pork Siomai, a Case containing 12 Packs belongs to the same product balance as a Pack.
+
+Copy product setup and Save & add another variant open the same Add Product form with the source's group, brand, product line, packaging, and counting conversions. The new draft clears the variant, custom display name, picker label, product SKU, and unit codes. A new save creates its own product record. Existing stock history and template links stay with the source.
+
+### Catalog setup and contextual previews
+
+Managers can add Departments, Categories, Brands, Product Lines, Variants, and Units inline from Add/Edit Product. The saved option is selected in the current draft. A category belongs to the selected department. Product groups can be created within product setup or managed from Manage Product Groups. Saving a new product opens Manage Products for its group and highlights the saved row. Save & add another variant opens the copied setup with focus on Variant.
+
+The location, identity, appearance, and counting previews sit beside their fields on wide screens and below the fields on narrow screens. Picker previews use the existing picker grouping rules with active catalog products plus the unsaved variant. The appearance preview uses sample availability. Shared tiles read the saved card appearance or group default color. The colored area is the tile header, and unavailable Send tiles use gray. Editing cards in Manage Product Groups writes the same layout as editing cards in ICC.
+
+Catalog Settings displays option usage and supports rename, explicit merge, archive, and restore. Rename and merge stay within the House and category department. Conflicting catalog changes roll back instead of combining stock items. Unit maintenance changes future catalog choices while saved stock and conversion units stay attached to their product. Archiving a group hides it from new setup and preserves its existing products. The migration adds these states and manager-only updates to the existing catalog and picker contracts.

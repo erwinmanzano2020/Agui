@@ -1,13 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { CatalogBulkRow } from "@/lib/db.types";
+import type { CatalogBulkRow, CatalogChoice, Json } from "@/lib/db.types";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { loadBusinessBySlug } from "@/lib/workspaces/server";
 import { catalogOptionKinds } from "./catalog-options";
 
-type Result = { error?: string; message?: string };
+type Result = { error?: string; message?: string; option?: CatalogChoice; group?: string };
 const id = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function refreshCatalog(slug: string) {
+  revalidatePath("/company/" + slug + "/operations", "layout");
+  revalidatePath("/hq-device/" + slug);
+}
 
 export async function addCatalogOption(slug: string, _state: Result, form: FormData): Promise<Result> {
   const kind = catalogOptionKinds.find(([value]) => value === form.get("kind"))?.[0];
@@ -24,8 +29,38 @@ export async function addCatalogOption(slug: string, _state: Result, form: FormD
   });
   if (error?.code === "42501") return { error: "Inventory management access required." };
   if (error) return { error: error.code === "22023" ? error.message : "Could not save the option." };
-  revalidatePath("/company/" + slug + "/operations/inventory/products/options");
-  return { message: data ? "Option saved." : "That option already exists." };
+  const normalizedParent = parent.toLowerCase();
+  if (!data) {
+    const { data: existing, error: readError } = await db.rpc("operations_catalog_choices", { p_house: house.id });
+    if (readError) return { error: "Could not read the matching option." };
+    const option = (existing as CatalogChoice[] | null)?.find((item) => !item.archived && item.kind === kind
+      && item.parent === normalizedParent && item.label.toLowerCase() === label.toLowerCase());
+    return option ? { message: "That option already exists.", option } : { error: "Choose an active catalog option." };
+  }
+  refreshCatalog(slug);
+  return { message: "Option saved.", option: { kind, label, parent: normalizedParent } };
+}
+
+export async function changeCatalogOption(slug: string, option: CatalogChoice, action: string, target: string): Promise<Result> {
+  const house = await loadBusinessBySlug(slug);
+  if (!house) return { error: "Workspace unavailable." };
+  const db = await createServerSupabaseClient();
+  const { error } = await db.rpc("operations_change_catalog_choice", {
+    p_house: house.id, p_kind: option.kind, p_parent: option.parent, p_label: option.label, p_action: action, p_target: target,
+  });
+  if (error) return { error: error.code === "22023" ? error.message : "Could not update this catalog option." };
+  refreshCatalog(slug);
+  return { message: "Catalog option updated." };
+}
+
+export async function saveCatalogGroup(slug: string, group: string | null, version: string | null, info: Json): Promise<Result> {
+  const house = await loadBusinessBySlug(slug);
+  if (!house) return { error: "Workspace unavailable." };
+  const db = await createServerSupabaseClient();
+  const { data, error } = await db.rpc("operations_save_catalog_group", { p_house: house.id, p_id: group, p_version: version, p_info: info });
+  if (error || !data) return { error: error?.code === "22023" ? error.message : "Could not save the product group." };
+  refreshCatalog(slug);
+  return { group: data, message: "Product group saved." };
 }
 
 export async function saveCatalogBulk(slug: string, changes: CatalogBulkRow[]): Promise<Result> {

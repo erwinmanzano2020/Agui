@@ -369,7 +369,7 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
   return <main className={`hq-processing-workspace mx-auto max-w-6xl space-y-4 px-3 py-4 sm:px-5 sm:py-6 ${draft ? "hq-processing-draft" : ""}`}>
     {notice && <p role="status" className={panel}>{notice}</p>}
     {!draft ? <>
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-2.5">
         <div className="flex flex-wrap items-center gap-3">
           {device && <button type="button" className={stationSecondary} onClick={device.onHome}>Back to Inventory Control Center</button>}
           <h1 className="text-2xl font-semibold">Processing</h1>
@@ -453,9 +453,9 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
         </details>)}
       </section>}
     </> : <>
-      <header className="flex flex-wrap items-center justify-between gap-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-2.5">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{draft.name || "Custom processing"}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{draft.name || "Custom processing"}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{branchNames.get(draft.branch)}
             {draft.revision > 0 && ` · Ongoing · ${draft.id.slice(0, 8).toUpperCase()}`}</p>
         </div>

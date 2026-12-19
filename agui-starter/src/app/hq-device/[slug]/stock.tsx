@@ -19,6 +19,7 @@ const counted = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 2 });
 const time = new Intl.DateTimeFormat("en-PH", { timeStyle: "short", timeZone: "Asia/Manila" });
 const filtersButton = "hq-choice min-h-12 w-full rounded-lg border border-transparent px-3 py-2 text-left text-base font-medium hover:bg-muted focus-visible:outline";
 const stockCell = "px-4 py-2 lg:px-5";
+const stockGroupDivider = " border-t-2 border-t-[var(--station-group-divider)]";
 const coverageReasons = {
   stock: "Check available stock",
   no_usage: "No stock used recently",
@@ -343,9 +344,9 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
   }
 
   return <main className="mx-auto flex min-h-dvh w-full max-w-[118rem] flex-col gap-4 p-4 lg:h-dvh lg:px-8 lg:py-5">
-    <header className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
+    <header className="grid grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-border pb-2.5">
       <button type="button" className={stationSecondary} onClick={onHome}>← Home</button>
-      <h1 className="text-center text-2xl font-semibold tracking-tight lg:text-4xl">{data ? `Stock at ${data.branch}` : "View Stock"}</h1>
+      <h1 className="text-center text-2xl font-semibold tracking-tight">{data ? `Stock at ${data.branch}` : "View Stock"}</h1>
       <button type="button" className={stationSecondary} disabled={loading} onClick={() => void refresh()}>
         {loading ? "Checking stock…" : "Refresh stock"}
       </button>
@@ -390,7 +391,7 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
                 <col className="w-[15%]" /><col className="w-[37%]" />
                 <col className="w-[26%]" /><col className="w-[22%]" />
               </colgroup>
-              <thead className="sticky top-0 z-10 bg-[var(--hq-soft)] text-base font-semibold lg:text-lg">
+              <thead className="sticky top-0 z-10 bg-card text-base font-semibold lg:text-lg">
                 <tr className="h-[var(--stock-header-height)]">
                   {["Product", "Form / Size", "Brand", "Available by brand"].map((label, index) =>
                     <th key={label} scope="col" className={stockCell + " border-b border-border " + (index >= 3 ? "text-right" : "")}>{label}</th>)}
@@ -414,19 +415,19 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
                 const groupCell = <th scope="rowgroup" rowSpan={members.length}
                   onClick={(event) => event.stopPropagation()}
                   className={"cursor-default border-r border-b border-border/70 p-0 text-left align-top" +
-                    (groupIndex > 0 ? " border-t-2 border-t-border" : "")}>
+                    (groupIndex > 0 ? stockGroupDivider : "")}>
                   <div className="sticky top-[var(--stock-header-height)] px-4 py-3 wrap-anywhere lg:px-5">
                     <span className="block text-base font-bold leading-snug lg:text-lg">{title}</span>
                     {qualifier && <span className="mt-0.5 block text-sm font-medium text-muted-foreground">{qualifier}</span>}
                     {groupStock && <span className="mt-0.5 block text-sm font-medium text-muted-foreground">{groupStock} total</span>}
                   </div>
                 </th>;
-                return <tbody key={key} className={groupIndex % 2 === 0 ? "bg-card" : "bg-muted/35"}>
+                return <tbody key={key} className={groupIndex % 2 === 0 ? "bg-card" : "bg-[var(--station-group-surface)]"}>
                   {[...forms].flatMap(([formKey, { label, variants }], formIndex) => {
                     const firstInGroup = formIndex === 0;
                     const allFormVariants = allMembers.filter((item) => formSizeLabel(item).toLowerCase() === formKey);
                     const hasGroupDivider = firstInGroup && groupIndex > 0;
-                    const formDivider = hasGroupDivider || !firstInGroup ? " border-t-2 border-t-border" : "";
+                    const formDivider = hasGroupDivider ? stockGroupDivider : firstInGroup ? "" : " border-t border-t-border";
                     const formCell = <td rowSpan={variants.length}
                       onClick={(event) => event.stopPropagation()}
                       className={"cursor-default border-r border-border/60 p-0 align-top" + formDivider}>

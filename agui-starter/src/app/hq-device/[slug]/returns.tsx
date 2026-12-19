@@ -183,9 +183,9 @@ export function DeviceReturns({ kind, slug, data, onHome }: {
   }
 
   return <main className="mx-auto max-w-5xl space-y-5 p-5 sm:p-8">
-    <header className="flex flex-wrap items-center gap-4">
+    <header className="flex flex-wrap items-center gap-4 border-b border-border pb-2.5">
       <button type="button" className={stationSecondary} onClick={onHome}>← Home</button>
-      <h1 className="text-3xl font-semibold">{title}</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
     </header>
     {receipt ? <section className={panel} role="status">
       <h2 className="text-2xl font-semibold">{checking ? "Decision saved" : "Return recorded"}</h2>
