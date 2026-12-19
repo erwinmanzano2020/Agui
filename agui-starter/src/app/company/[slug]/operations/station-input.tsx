@@ -33,7 +33,7 @@ function StationKeyboard({ query, setQuery, onDismiss, entry, searchLabel }: {
     setQuery((query + character).slice(0, entry ? 120 : undefined));
     if (entry && /[A-Z]/.test(character)) setShift(false);
   }
-  const keyStyle = "min-h-11 min-w-0 flex-1 rounded-md border border-border px-1 font-semibold active:bg-[hsl(var(--bg-hsl))]";
+  const keyStyle = "min-h-11 min-w-0 flex-1 rounded-md border border-border bg-card px-1 font-semibold active:bg-muted";
 
   return <StationDialog title={entry?.label ?? searchLabel?.title ?? "Search products"} onDismiss={onDismiss}>
     <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); if (entry) { if (query.trim()) entry.onSave(query.trim()); } else onDismiss(); }}>

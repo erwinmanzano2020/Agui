@@ -46,11 +46,10 @@
 }
 
 .stationToolbar {
-  border-radius: 0.75rem;
-  background: #125742;
-  color: #fff;
   grid-template-columns: minmax(0, 1fr) auto;
-  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  padding: 0 0 0.625rem;
 }
 .stationToolbar .headerContext {
   grid-column: 1;
@@ -58,15 +57,16 @@
 }
 .stationToolbar .headerTitle { font-size: 1.375rem; }
 .stationToolbar .backToStation,
-.stationToolbar .headerActions summary {
-  border-color: #90b9ab;
-  background: #216751;
-  color: #fff !important;
+.stationToolbar .headerActions summary,
+.stationToolbar .productSearch > button {
+  background: var(--card);
+  color: var(--hq-action);
 }
 .stationToolbar .backToStation:hover,
-.stationToolbar .headerActions summary:hover { background: #2a765e; }
+.stationToolbar .headerActions summary:hover,
+.stationToolbar .productSearch > button:hover { background: var(--hq-soft); }
 .stationToolbar :is(button, input, a, summary):focus-visible {
-  outline: 2px solid #a8ead2;
+  outline: 2px solid var(--hq-focus);
   outline-offset: 2px;
 }
 .stationMenuPanel { color: var(--color-foreground); }
@@ -78,11 +78,6 @@
   min-width: 0;
 }
 .stationToolbar .productSearch > input { color: var(--color-foreground); }
-.stationToolbar .productSearch > button {
-  border-color: #90b9ab;
-  background: #216751;
-}
-.stationToolbar .productSearch > button:hover { background: #2a765e; }
 
 @media (min-width: 800px) {
   .stationToolbar {
@@ -95,16 +90,11 @@
 }
 
 .stationHome {
-  --station-home-canvas: #fff;
   display: flex;
   min-height: 100dvh;
   flex-direction: column;
   padding: 0 clamp(1rem, 2.5vw, 3rem) clamp(2rem, 10vh, 6rem);
-  background: var(--station-home-canvas);
-}
-:global([data-theme="dark"]) .stationHome,
-:global(.dark) .stationHome {
-  --station-home-canvas: hsl(var(--bg-hsl));
+  background: var(--surface);
 }
 .stationHomeHeader {
   display: flex;
@@ -124,7 +114,7 @@
 }
 .stationHomeHeader > button {
   border-color: var(--color-border);
-  background: var(--station-home-canvas);
+  background: var(--card);
   color: var(--hq-action);
 }
 .stationHomeHeader > button:hover { background: var(--hq-soft); }
@@ -151,21 +141,25 @@
   position: relative;
   width: auto;
 }
-.launcherTask :global(.hq-task-icon) {
+.launcherTask .taskIconRow :global(.hq-task-icon) {
   width: clamp(4.25rem, 6.25vw, 7rem);
   height: clamp(4.25rem, 6.25vw, 7rem);
-  border: 1px solid var(--hq-soft-border);
+  border: 1px solid var(--border);
   border-radius: clamp(1.125rem, 1.7vw, 1.875rem);
+  background: var(--card);
 }
 .launcherTask :global(.hq-task-icon) svg { width: 60%; height: 60%; }
 .launcherTask:is(:hover, :focus-visible) :global(.hq-task-icon) { border-color: var(--hq-focus); }
-.launcherTask:active :global(.hq-task-icon) { box-shadow: inset 0 0 0 2px var(--hq-focus); }
+.launcherTask:active :global(.hq-task-icon) {
+  background: var(--hq-soft);
+  box-shadow: inset 0 0 0 2px var(--hq-focus);
+}
 .launcherTask .taskPending {
   position: absolute;
   top: -0.375rem;
   inset-inline-end: -0.375rem;
   min-width: 1.75rem;
-  border: 2px solid var(--station-home-canvas);
+  border: 2px solid var(--surface);
   border-radius: 999px;
   padding: 0.125rem 0.375rem;
   text-align: center;
@@ -190,7 +184,7 @@
 }
 .stationHomeUtilities > button {
   min-height: 2.75rem;
-  background: var(--station-home-canvas);
+  background: var(--card);
 }
 .stationHomeUtilities > button:hover {
   border-color: var(--hq-focus);
@@ -354,16 +348,11 @@
   background: hsl(var(--card-hsl));
   text-align: start;
 }
-.sheetCell[data-tile-color="green"] { --picker-tile-ink: #1c5d38; }
-.sheetCell[data-tile-color="blue"] { --picker-tile-ink: #1c4f8d; }
-.sheetCell[data-tile-color="amber"] { --picker-tile-ink: #734700; }
-.sheetCell[data-tile-color="violet"] { --picker-tile-ink: #5d3783; }
-.sheetCell[data-tile-color="rose"] { --picker-tile-ink: #873650; }
-:global(.dark) .sheetCell[data-tile-color="green"] { --picker-tile-ink: #a7dfb8; }
-:global(.dark) .sheetCell[data-tile-color="blue"] { --picker-tile-ink: #b7d7ff; }
-:global(.dark) .sheetCell[data-tile-color="amber"] { --picker-tile-ink: #f7d696; }
-:global(.dark) .sheetCell[data-tile-color="violet"] { --picker-tile-ink: #e1c5fa; }
-:global(.dark) .sheetCell[data-tile-color="rose"] { --picker-tile-ink: #f9bfd2; }
+.sheetCell[data-tile-color="green"] { --picker-tile-fill: #1c5d38; }
+.sheetCell[data-tile-color="blue"] { --picker-tile-fill: #1c4f8d; }
+.sheetCell[data-tile-color="amber"] { --picker-tile-fill: #805100; }
+.sheetCell[data-tile-color="violet"] { --picker-tile-fill: #5d3783; }
+.sheetCell[data-tile-color="rose"] { --picker-tile-fill: #873650; }
 button.sheetCell { touch-action: pan-y; }
 button.sheetCell:not(:disabled) { cursor: pointer; }
 button.sheetCell:hover:not(:disabled) { border-color: var(--hq-action); }
@@ -375,9 +364,11 @@ button.sheetCell:active:not(:disabled) {
 .sheetCell:focus-visible { outline: 2px solid var(--hq-focus); outline-offset: -3px; }
 .sheetCell[data-stock="unavailable"] {
   color: var(--color-muted-foreground);
-  background: #ebedef;
+  background: var(--station-unavailable-surface, #ebedef);
 }
-:global(.dark) .sheetCell[data-stock="unavailable"] { background: #2e3236; }
+:global(:is(.dark, [data-theme="dark"])) .sheetCell[data-stock="unavailable"] {
+  background: var(--station-unavailable-surface, #2e3236);
+}
 .sheetCell:is([aria-pressed="true"], [data-picked="true"]) {
   border-color: var(--hq-soft-border, var(--border));
   box-shadow: inset 0 0 0 1px var(--hq-soft-border, var(--border));
@@ -398,7 +389,14 @@ button.sheetCell:active:not(:disabled) {
 .sheetIdentity, .sheetStatus { display: grid; gap: 0.125rem; min-width: 0; }
 .sheetLabel, .tileBrand { font-weight: 700; overflow-wrap: anywhere; }
 .tileBigLabel { font-size: 1.95rem; font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
-.sheetCell[data-stock="available"] .tileBigLabel { color: var(--picker-tile-ink, inherit); }
+.sheetCell[data-stock="available"][data-tile-color] .tileHero {
+  width: calc(100% + 1.5rem);
+  margin: -0.625rem -0.75rem 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: calc(0.625rem - 1px) calc(0.625rem - 1px) 0 0;
+  background: var(--picker-tile-fill);
+  color: white;
+}
 .sheetDetail { font-size: 0.875rem; overflow-wrap: anywhere; }
 .tileAction {
   display: inline-flex;

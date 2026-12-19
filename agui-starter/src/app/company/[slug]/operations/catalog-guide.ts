@@ -10,6 +10,7 @@ export const cardModes: { value: CardMode; label: string }[] = [
 
 type VariantLabels = {
   brand?: string | null;
+  product_line?: string | null;
   form?: string | null;
   pack_format?: string | null;
   pack_size?: string | number | null;
@@ -47,6 +48,13 @@ export function pickerCardLabel(mode: CardMode, group: string, variant: VariantL
 }
 
 export function suggestedVariantName(group: string, variant: VariantLabels) {
+  const line = variant.product_line?.trim();
+  if (line) {
+    const form = variant.form?.trim();
+    const title = [variant.brand?.trim(), form?.toLowerCase() === "standard" ? "" : form, line].filter(Boolean).join(" ");
+    const size = variant.pack_size && variant.pack_unit ? packSizeLabel(variant) : "";
+    return [title, size].filter(Boolean).join(" · ");
+  }
   const pack = variant.pack_size && variant.pack_unit
     ? [variant.pack_size, variant.pack_unit, variant.pack_format].filter(Boolean).join(" ")
     : variant.pack_format;
@@ -56,6 +64,7 @@ export function suggestedVariantName(group: string, variant: VariantLabels) {
 export function pickerVariantLabel(mode: CardMode, variant: VariantLabels & { name: string }) {
   const details = [
     mode !== "brand" && variant.brand,
+    variant.product_line?.trim(),
     mode !== "form" && variant.form,
     mode !== "pack" && mode !== "form" && (variant.pack_format || variant.pack_size) && packSizeLabel(variant),
     (mode === "form" || (mode === "pack" && variant.pack_size)) && variant.pack_format,
@@ -63,7 +72,8 @@ export function pickerVariantLabel(mode: CardMode, variant: VariantLabels & { na
   return details.join(" · ") || variant.name;
 }
 
-export type CountingUnitDraft = { id: string; label: string; amount: string; of: string; whole: boolean };
+export type UnitCodes = { sku: string; barcode: string };
+export type CountingUnitDraft = { id: string; label: string; amount: string; of: string; whole: boolean } & Partial<UnitCodes>;
 type SavedUnit = { label: string; factor: string; whole: boolean };
 
 export function resolveCountingUnits(stockUnit: string, stockWhole: boolean, rows: CountingUnitDraft[]) {

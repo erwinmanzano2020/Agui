@@ -31,7 +31,7 @@ export type PlanningSupply = {
   quantity: number; unit: string; matchesUnit: boolean; scheduled?: boolean; batch?: string | null;
 };
 export type CatalogChoice = {
-  kind: "unit" | "department" | "category" | "brand" | "form"; parent: string; label: string;
+  kind: "unit" | "department" | "category" | "brand" | "form" | "product_line"; parent: string; label: string; archived?: boolean;
 };
 
 export type CatalogBulkRow = {
@@ -1660,6 +1660,7 @@ export type OperationsReceivingDetails = {
 export type OperationsCardMode = "item" | "brand" | "form" | "pack";
 export type OperationsCatalogGroup = {
   id: string; department: string; category: string; name: string; card_by: OperationsCardMode;
+  archived?: boolean; tile_color?: string | null; version?: string;
 };
 
 export type OperationsPickerPayload = {
@@ -1669,7 +1670,7 @@ export type OperationsPickerPayload = {
     id: string; name: string; sku: string | null; unit: string;
     category: string; section: string; section_order: number; caption: string | null; brand?: string | null;
     group_id?: string | null; department?: string | null; card_by?: OperationsCardMode | null;
-    form?: string | null; pack_format?: string | null; pack_size?: number | null; pack_unit?: string | null;
+    product_line?: string | null; form?: string | null; pack_format?: string | null; pack_size?: number | null; pack_unit?: string | null;
     tile_label?: string | null; tile_color?: string | null;
     units: { code: string; label: string; whole: boolean; factor?: number }[];
   }[];
@@ -2057,6 +2058,8 @@ export interface Database {
         category: string | null; section: string | null; sort_order: number | null; caption: string | null;
         group_id?: string | null; card_by?: OperationsCardMode | null;
         edit_version?: string; name_editable?: boolean; brand?: string | null; form?: string | null;
+        product_line?: string | null; auto_display_name?: boolean;
+        unit_codes?: { unit: string; sku: string | null; barcode: string | null }[];
         tile_label?: string | null; tile_color?: string | null;
         pack_format?: string | null; pack_size?: string | null; pack_unit?: string | null;
         units: { label: string; factor: string; whole: boolean }[];
@@ -2106,6 +2109,13 @@ export interface Database {
       }, boolean>;
       operations_bulk_edit_catalog: FunctionDefinition<{ p_house: string; p_changes: CatalogBulkRow[] }, number>;
       operations_get_catalog_groups: FunctionDefinition<{ p_house: string }, OperationsCatalogGroup[]>;
+      operations_save_catalog_group: FunctionDefinition<{
+        p_house: string; p_id: string | null; p_version: string | null; p_info: Json;
+      }, string>;
+      operations_change_catalog_choice: FunctionDefinition<{
+        p_house: string; p_kind: CatalogChoice["kind"]; p_parent: string; p_label: string;
+        p_action: string; p_target: string;
+      }, undefined>;
       operations_update_catalog_group: FunctionDefinition<{ p_house: string; p_group: string; p_card_by: OperationsCardMode }, undefined>;
       operations_create_catalog_variant: FunctionDefinition<{
         p_house: string; p_request: string; p_info: Json; p_whole: boolean;

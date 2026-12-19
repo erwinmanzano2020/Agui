@@ -144,6 +144,7 @@
 .hq-quantity-hints { max-height: 2.75rem; }
 .hq-quantity-keys { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); grid-auto-rows: 3rem; gap: .45rem; }
 .hq-quantity-keys > button { height: 3rem; padding: .25rem; }
+.hq-quantity-keys > button:not(:disabled):active { background: var(--hq-soft); }
 .hq-processing-draft { padding-bottom: 8rem; }
 .hq-processing-footer {
   position: fixed;

@@ -26,7 +26,7 @@ export function StationDialog({ title, subtitle, children, onDismiss, wide = fal
 
   return <dialog ref={ref} aria-labelledby={titleId}
     onCancel={(event) => { event.preventDefault(); onDismiss?.(); }}
-    className={"fixed inset-0 m-auto h-dvh max-h-dvh w-full max-w-none overflow-y-auto bg-card p-5 text-[color:hsl(var(--fg-hsl))] backdrop:bg-black/55 sm:h-fit sm:w-[calc(100%-2rem)] sm:rounded-2xl sm:border sm:border-border " +
+    className={"fixed inset-0 m-auto h-dvh max-h-dvh w-full max-w-none overflow-y-auto bg-card p-5 text-[color:hsl(var(--fg-hsl))] backdrop:bg-black/45 sm:h-fit sm:w-[calc(100%-2rem)] sm:rounded-2xl sm:border sm:border-border sm:shadow-xl " +
       (quantity ? "hq-quantity-dialog" + (anchorKeypad ? " hq-quantity-dialog--anchored" : "") :
         "sm:max-h-[90dvh] sm:p-6 " + (wide || dispatchSetup ? "sm:[max-width:52rem]" : "sm:[max-width:42rem]"))}>
     <header className={quantity ? "hq-quantity-title" : "mb-5 flex items-start justify-between gap-3"}>

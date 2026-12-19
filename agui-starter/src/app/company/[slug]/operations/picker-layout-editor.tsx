@@ -12,7 +12,7 @@ import { StationNameKeyboard, useStationScreen } from "./station-input";
 import styles from "./station-frame.module.css";
 import type { PickerProduct } from "./types";
 
-export type LayoutEditorGroup = { key: string; title: string; choices: PickerProduct[][]; saved?: PickerGroupLayout };
+export type LayoutEditorGroup = { key: string; title: string; choices: PickerProduct[][]; saved?: PickerGroupLayout; color?: string };
 
 export function PickerLayoutEditor({ workspace, groups, initialGroup, initialCard, onSave, onDismiss }: {
   workspace: string; groups: LayoutEditorGroup[]; initialGroup?: string; initialCard?: string;
@@ -45,7 +45,7 @@ function LayoutGroupEditor({ workspace, groups, group, setGroup, initialCard, on
     setPicked(from);
     setCards((current) => movePickerRow(current, current.findIndex((row) => row.key === from), current.findIndex((row) => row.key === to)));
   });
-  const appearance = options ? pickerLayoutAppearance(group.title, options, card?.appearance) : { label: "", color: "" };
+  const appearance = options ? pickerLayoutAppearance(group.title, options, card?.appearance, group.color) : { label: "", color: "" };
 
   function updateAppearance(next: PickerTileAppearance | undefined) {
     setDirty(true);
@@ -119,7 +119,7 @@ function LayoutGroupEditor({ workspace, groups, group, setGroup, initialCard, on
             </select>
           </label>
           {card?.appearance && <button type="button" className={stationSecondary} disabled={pending}
-            onClick={() => updateAppearance(undefined)}>Use product appearance</button>}
+            onClick={() => updateAppearance(undefined)}>{options.length > 1 ? "Use group default" : "Use product appearance"}</button>}
         </div>}
       </div>
       {error && <p className="mt-2" role="alert">{error}</p>}
