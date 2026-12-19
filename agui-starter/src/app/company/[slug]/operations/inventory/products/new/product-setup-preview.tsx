@@ -54,7 +54,7 @@ export function IdentityPreview({ draft, products }: Props) {
     <div className="space-y-2 border-t border-border pt-2 text-sm">
       <p className="font-medium">{options.length > 1 ? pickerLayoutCardName(options) + " · Variant picker" : "Opens quantity directly"}</p>
       {options.length > 1 ? <ul className="divide-y divide-border">
-        {options.map((item) => <li key={item.id} className={"py-2 " + (item.id === draft.id ? "font-semibold" : "")}>{item.name}</li>)}
+        {options.map((item) => <li key={item.id} className={"py-2 " + (item.id === draft.id ? "font-semibold" : "")}>{item.card_by ? pickerVariantLabel(item.card_by, item) : item.brand || item.name}</li>)}
       </ul> : <p>{draft.card_by ? pickerVariantLabel(draft.card_by, draft) : draft.name}</p>}
     </div>
   </aside>;

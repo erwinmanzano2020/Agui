@@ -30,7 +30,7 @@ export function collectPickerSections(products: PickerProduct[], query: string) 
   const sections = new Map<string, { key: string; title: string; order: number; products: PickerProduct[] }>();
   for (const item of products) {
     const search = [item.name, item.brand, item.caption, item.category, item.section, item.department,
-      item.form, item.pack_format, item.pack_size, item.pack_unit, item.sku, item.tile_label].join(" ").toLowerCase();
+      item.product_line, item.form, item.pack_format, item.pack_size, item.pack_unit, item.sku, item.tile_label].join(" ").toLowerCase();
     const tokens = search.split(/[^\p{L}\p{N}]+/u);
     if (!words.every((word) => word.length === 1 ? tokens.includes(word) : search.includes(word))) continue;
     const key = item.group_id || JSON.stringify([item.category, item.section]);

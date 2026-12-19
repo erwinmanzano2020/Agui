@@ -8,6 +8,7 @@ declare
   pork_request uuid := gen_random_uuid();
   pork uuid;
   beef uuid;
+  special uuid;
   display_version text;
   info jsonb;
   pork_info jsonb;
@@ -31,8 +32,16 @@ begin
   end if;
   beef := public.operations_save_catalog_with_templates(house,gen_random_uuid(),null,
     info || '{"name":"Gemma Beef Siomai · 1 kg","form":"Beef","unit_codes":[]}',true,units,'{}');
-  perform public.operations_save_catalog_with_templates(house,gen_random_uuid(),null,
+  special := public.operations_save_catalog_with_templates(house,gen_random_uuid(),null,
     info || '{"product_line":"Special Siomai","name":"Gemma Pork Special Siomai · 1 kg","form":"Pork"}',true,units,'{}');
+  snapshot := operations_internal.hq_picker_catalog(house,operations_internal.hq_catalog(house));
+  if not snapshot @> jsonb_build_array(
+    jsonb_build_object('id',pork,'product_line','Siomai','form','Pork'),
+    jsonb_build_object('id',special,'product_line','Special Siomai','form','Pork'))
+    or exists(select 1 from jsonb_array_elements(snapshot) p where p ? 'unit_codes')
+    or operations_internal.hq_picker_catalog(gen_random_uuid(),snapshot) is distinct from '[]'::jsonb then
+    raise exception 'Shared picker did not provide distinct product lines with House and code isolation';
+  end if;
   snapshot := public.operations_get_picker_settings(house);
   if not snapshot @> jsonb_build_array(jsonb_build_object('id',pork,'product_line','Siomai','form','Pork',
       'auto_display_name',true,'units',units,'unit_codes',

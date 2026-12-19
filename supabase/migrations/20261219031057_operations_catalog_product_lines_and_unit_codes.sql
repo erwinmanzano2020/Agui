@@ -364,3 +364,45 @@ end;
 $$;
 
 notify pgrst,'reload schema';
+
+-- Include the line in the shared Receive and Send picker payload.
+create or replace function operations_internal.hq_picker_catalog(p_house uuid,p_products jsonb)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+
+  v_products jsonb;
+begin
+  select coalesce(jsonb_agg(product.value || jsonb_build_object(
+    'category', coalesce(catalog.category, groups.category, 'Other products'),
+    'section', coalesce(catalog.name, groups.section, 'Other products'),
+    'section_order', coalesce(groups.sort_order, 10000),
+    'caption', groups.caption,
+    'brand', case when variant.product_id is null then nullif(trim(i.brand),'') else nullif(variant.brand,'') end,
+    'group_id', catalog.id, 'department', catalog.department, 'card_by', catalog.card_by,
+    'product_line', variant.product_line, 'form', nullif(variant.form,''), 'pack_format', nullif(variant.pack_format,''),
+    'pack_size', variant.pack_size, 'pack_unit', nullif(variant.pack_unit,''),
+    'tile_label', variant.tile_label, 'tile_color', variant.tile_color,
+    'units', coalesce(units.choices, '[]'::jsonb)
+  ) order by product.ordinality), '[]'::jsonb) into v_products
+  from jsonb_array_elements(p_products) with ordinality product
+  join public.house_items hi on hi.house_id = p_house and hi.id = (product.value->>'id')::uuid
+  join public.items i on i.id = hi.item_id
+  left join operations_internal.picker_groups groups
+    on (groups.house_id, groups.house_item_id) = (hi.house_id, hi.id)
+  left join operations_internal.catalog_variants variant
+    on (variant.house_id,variant.product_id)=(hi.house_id,hi.id)
+  left join operations_internal.catalog_groups catalog
+    on (catalog.house_id,catalog.id)=(variant.house_id,variant.group_id)
+  left join lateral (
+    select jsonb_agg(jsonb_build_object('code', u.code, 'label', u.label, 'whole', u.whole, 'factor', u.factor)
+      order by u.sort_order, u.code) as choices
+    from operations_internal.receiving_units u
+    where (u.house_id, u.house_item_id) = (hi.house_id, hi.id)
+      and u.base_unit = product.value->>'unit'
+  ) units on true
+  where not coalesce((to_jsonb(i)->>'operations_only')::boolean, false)
+    or i.house_id = p_house;
+
+  return v_products;
+end;
+$$;

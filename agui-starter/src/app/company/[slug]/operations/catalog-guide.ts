@@ -64,6 +64,7 @@ export function suggestedVariantName(group: string, variant: VariantLabels) {
 export function pickerVariantLabel(mode: CardMode, variant: VariantLabels & { name: string }) {
   const details = [
     mode !== "brand" && variant.brand,
+    variant.product_line?.trim(),
     mode !== "form" && variant.form,
     mode !== "pack" && mode !== "form" && (variant.pack_format || variant.pack_size) && packSizeLabel(variant),
     (mode === "form" || (mode === "pack" && variant.pack_size)) && variant.pack_format,

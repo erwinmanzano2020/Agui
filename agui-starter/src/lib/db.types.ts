@@ -1670,7 +1670,7 @@ export type OperationsPickerPayload = {
     id: string; name: string; sku: string | null; unit: string;
     category: string; section: string; section_order: number; caption: string | null; brand?: string | null;
     group_id?: string | null; department?: string | null; card_by?: OperationsCardMode | null;
-    form?: string | null; pack_format?: string | null; pack_size?: number | null; pack_unit?: string | null;
+    product_line?: string | null; form?: string | null; pack_format?: string | null; pack_size?: number | null; pack_unit?: string | null;
     tile_label?: string | null; tile_color?: string | null;
     units: { code: string; label: string; whole: boolean; factor?: number }[];
   }[];
