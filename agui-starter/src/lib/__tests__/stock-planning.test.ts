@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import type { PlanningProduct, PlanningSupply } from "@/lib/db.types";
 import { formSizeLabel, pickerCardLabel, pickerVariantLabel, stockVariantLabel } from "@/app/company/[slug]/operations/catalog-guide";
 import { formatStockQuantity, productUnits } from "@/app/company/[slug]/operations/quantity-format";
-import { projectCoverage, recommendStock } from "@/app/company/[slug]/operations/stock-planning/forecast";
+import { countOpenBatches, projectCoverage, recommendStock, summarizeStockAttention } from "@/app/company/[slug]/operations/stock-planning/forecast";
 
 const today = "2026-12-12";
 const product: PlanningProduct = { id: "product", name: "Packs", sku: null, unit: "pack",
@@ -14,6 +14,33 @@ const delivery = (day: string, quantity: number): PlanningSupply => ({
 });
 
 describe("stock planning coverage", () => {
+  it("counts open batches once across multiple output choices", () => {
+    assert.equal(countOpenBatches([]), 0);
+    assert.equal(countOpenBatches([
+      { id: "1", name: "Repack", output: "a" },
+      { id: "1", name: "Repack", output: "b" },
+      { id: "2", name: "Repack", output: null },
+    ]), 2);
+  });
+
+  it("counts each item once on Overview, even with overlapping warnings", () => {
+    const overdue = delivery("2026-12-11", 10);
+    const products = [
+      { ...product, id: "empty", available: 0, supply: [overdue] },
+      { ...product, id: "short", supply: [overdue] },
+      { ...product, id: "late", available: 200, supply: [overdue] },
+      { ...product, id: "mixed", mixed: true, available: null },
+      { ...product, id: "conflict", supply: [{ ...overdue, matchesUnit: false }] },
+      { ...product, id: "healthy", available: 200 },
+    ];
+    const summary = summarizeStockAttention(products, today);
+    assert.equal(summary.total, products.filter((item) => projectCoverage(item, today).attention).length);
+    assert.deepEqual(summary.reasons, {
+      "Out of stock": 1, "Shortage forecast": 1, "Overdue supply": 1, "Check units": 2,
+    });
+    assert.equal(summarizeStockAttention([], today).total, 0);
+  });
+
   it("uses available stock and flags a shortage before a late arrival", () => {
     const supply = delivery("2026-12-19", 100);
     const result = projectCoverage({ ...product, supply: [supply] }, today);

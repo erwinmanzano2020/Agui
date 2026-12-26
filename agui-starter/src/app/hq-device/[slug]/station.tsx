@@ -48,7 +48,7 @@ export function DeviceStation({ slug, device }: { slug: string; device: Device }
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold tracking-tight">Inventory Control Center</h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-              {device.branding && <span className={styles.stationHomeBusiness + " wrap-anywhere"}>{device.branding.name}</span>}
+              {device.branding && <span className="wrap-anywhere">{device.branding.name}</span>}
               {branchName && <strong className={styles.stationHomeBranch + " wrap-anywhere"}>{branchName}</strong>}
             </p>
           </div>

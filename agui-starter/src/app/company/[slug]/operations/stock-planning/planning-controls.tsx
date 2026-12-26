@@ -27,8 +27,8 @@ export function PlanningForm({ slug, branch, product = "", children, button }: {
   </form>;
 }
 
-export function ForecastSource({ slug, data }: { slug: string; data: StockPlanning }) {
-  return <details className={formPanel}>
+export function ForecastSource({ slug, data, initiallyOpen }: { slug: string; data: StockPlanning; initiallyOpen?: boolean }) {
+  return <details id="forecast-source" open={initiallyOpen} className={formPanel}>
     <summary className="min-h-10 cursor-pointer font-medium">Forecast source</summary>
     <PlanningForm slug={slug} branch={data.branch.id} button="Save source">
       <input type="hidden" name="intent" value="source" />

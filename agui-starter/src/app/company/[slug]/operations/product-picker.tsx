@@ -360,10 +360,6 @@ export function ProductPicker({ products, lines, stock, onSelect, query, setQuer
       }}>Pin categories</button>,
   }}>
     <div className={styles.panels}>
-      {compact.receipt}
-      <section className={styles.panel + " " + styles.picker} aria-labelledby={compact.headingId}>
-        {compact.emptyPicker ? <><h2 id={compact.headingId} className="text-lg font-semibold">Pick products</h2>{compact.emptyPicker}</> : contents}
-      </section>
       <aside className={styles.panel + " " + styles.groupIndex} aria-label="Jump to group">
         <h2 className="text-lg font-semibold">Jump to group</h2>
         {canEditLayout && editingLayout && <button type="button" className={stationSecondary}
@@ -381,6 +377,10 @@ export function ProductPicker({ products, lines, stock, onSelect, query, setQuer
         </div>
         {ordered.length === 0 && <p className="text-sm text-muted-foreground">{compact.emptyPicker ? "No stock to send" : "No matching groups"}</p>}
       </aside>
+      <section className={styles.panel + " " + styles.picker} aria-labelledby={compact.headingId}>
+        {compact.emptyPicker ? <><h2 id={compact.headingId} className="text-lg font-semibold">Pick products</h2>{compact.emptyPicker}</> : contents}
+      </section>
+      {compact.receipt}
     </div>
     {canPin && pinEditorOpen && <StationDialog title="Pin categories" onDismiss={() => setPinEditorOpen(false)}>
       <fieldset>
