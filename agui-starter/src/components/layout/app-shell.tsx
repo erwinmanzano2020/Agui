@@ -23,7 +23,7 @@ import {
   UsersIcon,
 } from "@/components/icons/lucide";
 import { pluralize } from "@/lib/utils";
-import { isPublicShellBypassPath, operationsStationHome } from "@/components/layout/app-shell-visibility";
+import { hasWorkspaceNavigation, isPublicShellBypassPath, operationsStationHome } from "@/components/layout/app-shell-visibility";
 
 import entryTheme from "@/styles/entry-theme.module.css";
 
@@ -64,8 +64,6 @@ export function AppShell({
   );
   const pathname = usePathname();
   const isPersonalDashboard = pathname === "/me";
-  const isWorkspaceLauncher = /^\/company\/[^/]+\/?$/.test(pathname) && pathname.replace(/\/$/, "") !== "/company/new";
-  const usesEntryTheme = isPersonalDashboard || isWorkspaceLauncher;
   const isPublicRoute = isPublicShellBypassPath(pathname);
   const stationHome = operationsStationHome(pathname);
 
@@ -87,7 +85,7 @@ export function AppShell({
   const headerTitle = pathname === "/" ? "Home" : activeNav?.name ?? "Agui Dashboard";
   const isGM = roles.PLATFORM.includes("game_master");
 
-  if (isPublicRoute) {
+  if (isPublicRoute || hasWorkspaceNavigation(pathname)) {
     return <>{children}</>;
   }
 
@@ -114,7 +112,7 @@ export function AppShell({
     );
   }
 
-  if (usesEntryTheme) {
+  if (isPersonalDashboard) {
     return (
       <div className={`${entryTheme.surface} min-h-dvh bg-background text-foreground`}>
         <header className={entryTheme.topbar}>
