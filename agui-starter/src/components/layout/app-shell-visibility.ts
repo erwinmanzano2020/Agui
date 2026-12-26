@@ -13,3 +13,11 @@ export function isPublicShellBypassPath(pathname: string | null): boolean {
   const kioskPathPattern = /^\/company\/[^/]+\/kiosk(?:\/.*)?$/;
   return kioskPathPattern.test(pathname);
 }
+
+// Only determines the surrounding navigation. Access stays with the server layouts and pages.
+export function hasWorkspaceNavigation(pathname: string | null): boolean {
+  if (!pathname) return false;
+  const path = pathname.replace(/\/$/, "");
+  if (/^\/company\/[^/]+$/.test(path)) return path !== "/company/new";
+  return /^\/company\/[^/]+\/operations\/(?:inventory(?:\/.*)?|physical-count|stock-planning)$/.test(path);
+}

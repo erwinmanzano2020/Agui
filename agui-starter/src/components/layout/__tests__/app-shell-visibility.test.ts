@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { isPublicShellBypassPath, operationsStationHome } from "@/components/layout/app-shell-visibility";
+import { hasWorkspaceNavigation, isPublicShellBypassPath, operationsStationHome } from "@/components/layout/app-shell-visibility";
 
 describe("app shell visibility", () => {
   it("uses the private HQ shell only on station routes", () => {
@@ -27,8 +27,29 @@ describe("app shell visibility", () => {
     assert.equal(isPublicShellBypassPath("/company/demo/kiosk/setup"), true);
   });
 
-  it("keeps shell chrome for non-kiosk company routes", () => {
+  it("keeps non-kiosk company routes private", () => {
     assert.equal(isPublicShellBypassPath("/company/demo"), false);
     assert.equal(isPublicShellBypassPath("/company/demo/hr"), false);
+  });
+});
+
+describe("workspace navigation", () => {
+  const company = "/company/demo";
+  it("shows only the workspace navigation on the launcher and Inventory pages", () => {
+    for (const suffix of ["", "/", "/operations/inventory", "/operations/inventory/overview",
+      "/operations/inventory/products/123/edit", "/operations/inventory/returns/123",
+      "/operations/stock-planning/", "/operations/physical-count"]) {
+      const route = company + suffix;
+      assert.equal(hasWorkspaceNavigation(route), true, route);
+      assert.equal(isPublicShellBypassPath(route), false, route);
+    }
+  });
+
+  it("preserves station, account, and other app layouts", () => {
+    for (const route of [null, "/me", "/company/new/", "/hq-device/demo", company + "/hr",
+      company + "/operations/staff-station", company + "/operations/hq-station/send",
+      company + "/operations/inventory-other", company + "/operations/physical-count/extra"]) {
+      assert.equal(hasWorkspaceNavigation(route), false, String(route));
+    }
   });
 });
