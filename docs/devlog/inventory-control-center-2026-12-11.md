@@ -286,3 +286,17 @@ Managers can add Departments, Categories, Brands, Product Lines, Variants, and U
 The location, identity, appearance, and counting previews sit beside their fields on wide screens and below the fields on narrow screens. Picker previews use the existing picker grouping rules with active catalog products plus the unsaved variant. The appearance preview uses sample availability. Shared tiles read the saved card appearance or group default color. The colored area is the tile header, and unavailable Send tiles use gray. Editing cards in Manage Product Groups writes the same layout as editing cards in ICC.
 
 Catalog Settings displays option usage and supports rename, explicit merge, archive, and restore. Rename and merge stay within the House and category department. Conflicting catalog changes roll back instead of combining stock items. Unit maintenance changes future catalog choices while saved stock and conversion units stay attached to their product. Archiving a group hides it from new setup and preserves its existing products. The migration adds these states and manager-only updates to the existing catalog and picker contracts.
+
+## Inventory Release 1
+
+The owner authorized the scoped release from the deployed #542 baseline. One Inventory tile opens Overview. Other authorized apps retain their links. The launcher shows branch notices in the bell and Inventory badge, with amber for pending work and red for urgent shortages. Settings and appearance are available from the gear.
+
+Overview defaults to an assigned HQ or the first authorized branch. Managers can select another permitted branch. The daily cards open existing Receive, Send and sent records for returns. Processing counts distinct open batch IDs, Count Review opens pending submissions, and Stock & Planning shows one primary reason per flagged item. An unavailable count is omitted. Staff see Receive and Physical Count with Open ICC available in navigation. The Movements link goes to the existing movement history. Desktop navigation stays fixed while content scrolls.
+
+The paired touchscreen home and pickers use the green header. At 1920 × 1080 the picker shows Jump to group on the left, products in the middle and the draft receipt on the right. Existing quantities, posting, review, and receipt flows remain in place.
+
+### Release checks and scope
+
+- Compare role and branch access with #542. Check the launcher, alert links, Overview, count review, movement filters, and both ICC pickers. Confirm no stock write is needed to inspect the UI.
+- The new summary reads use existing House and authorized branch parameters. No new policies, identities, permissions, database changes, device pairing changes or posting contracts. The Inbox parameter annotation changes only the route type.
+- Verify the hosted head, diff, checks and preview before merging. Confirm the production alias serves that release. For rollback, restore the previous production deployment. No database rollback is needed.

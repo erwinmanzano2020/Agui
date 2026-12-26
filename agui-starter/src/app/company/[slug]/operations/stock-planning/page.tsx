@@ -4,15 +4,19 @@ import { requireAuth } from "@/lib/auth/require-auth";
 import { loadBusinessBySlug } from "@/lib/workspaces/server";
 import type { PickerData } from "../types";
 import { PlanningBoard } from "./planning-board";
+import { InventoryToolbar, InventoryWorkspace } from "../inventory-workspace";
+import styles from "../inventory-workspace.module.css";
 
 export const dynamic = "force-dynamic";
 
 export default async function StockPlanningPage({ params, searchParams }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ branch?: string; item?: string; receipt?: string; group?: string }>;
+  searchParams: Promise<{ branch?: string; item?: string; receipt?: string; group?: string; settings?: string; filter?: string }>;
 }) {
   const { slug } = await params;
   const filters = await searchParams;
+  const settings = filters.settings === "forecast";
+  const showAll = filters.filter === "all";
   const root = `/company/${slug}/operations`;
   const { supabase } = await requireAuth(`${root}/stock-planning`);
   const house = await loadBusinessBySlug(slug);
@@ -24,7 +28,9 @@ export default async function StockPlanningPage({ params, searchParams }: {
   const branches: PickerData["branches"] = picker.data.branches;
   const selected = branches.find((branch) => branch.id === filters.branch)
     ?? branches.find((branch) => branch.name.trim().toLowerCase() === "hq") ?? branches[0];
-  if (!selected) return <main className="p-5"><h1>Planning &amp; Intelligence</h1><p>Add a branch to view stock coverage.</p></main>;
+  if (!selected) return <InventoryWorkspace slug={slug}>
+    <InventoryToolbar title="Stock & Planning" /><p className={styles.content}>Add a branch to view stock coverage.</p>
+  </InventoryWorkspace>;
   const receipt = filters.receipt && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(filters.receipt) ? filters.receipt : null;
   const args = { p_house: house.id, p_branch: selected.id };
   const [result, receiptMatches, groupSettings, processing] = await Promise.all([
@@ -39,17 +45,17 @@ export default async function StockPlanningPage({ params, searchParams }: {
   const receiptProducts: string[] = receiptMatches?.data ?? [];
   const initialItem = filters.item ?? (receiptProducts.length === 1 ? receiptProducts[0] : undefined);
 
-  return <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
-    <header className="space-y-2">
-      <Link className="inline-flex min-h-11 items-center font-semibold underline" href={`${root}/hq-station`}>Inventory Control Center</Link>
-      <h1 className="text-3xl font-semibold sm:text-4xl">Planning &amp; Intelligence</h1>
-    </header>
+  return <InventoryWorkspace slug={slug} settings={settings}>
+    <InventoryToolbar title="Stock & Planning">
     <nav aria-label="Planning branch" className="flex flex-wrap gap-2">
-      {branches.map((branch) => <Link key={branch.id} href={`${root}/stock-planning?branch=${branch.id}`}
+      {branches.map((branch) => <Link key={branch.id} href={`${root}/stock-planning?branch=${branch.id}${settings ? "&settings=forecast#forecast-source" : ""}`}
         className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 font-semibold aria-[current=page]:bg-[var(--hq-soft)]"
         aria-current={branch.id === selected.id ? "page" : undefined}>{branch.name}</Link>)}
     </nav>
-    <PlanningBoard key={`${selected.id}:${receipt ?? ""}`} slug={slug} data={result.data} initialItem={initialItem}
+    </InventoryToolbar>
+    <div className={styles.content}>
+    <PlanningBoard key={`${selected.id}:${receipt ?? ""}:${settings}:${showAll}`} showAll={showAll} showSettings={settings} slug={slug} data={result.data} initialItem={initialItem}
       templates={processing?.data?.templates ?? []} groups={groupSettings.data ?? []} initialGroup={filters.group} catalog={picker.data.products} receipt={receipt} receiptProducts={receiptProducts} requestId={crypto.randomUUID()} />
-  </main>;
+    </div>
+  </InventoryWorkspace>;
 }

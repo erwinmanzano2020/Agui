@@ -1,4 +1,4 @@
-import type { PlanningProduct } from "@/lib/db.types";
+import type { PlanningProduct, StockPlanning } from "@/lib/db.types";
 
 const dayMs = 86_400_000;
 const warningDays = 7;
@@ -42,6 +42,27 @@ export function projectCoverage(product: PlanningProduct, today: string) {
   const outOfStock = product.available !== null && product.available <= 0;
   return { daysLeft, next, overdue, unitConflict, shortage, outOfStock, coveredThrough, includesSupply,
     attention: outOfStock || shortage !== null || overdue || product.mixed || unitConflict };
+}
+
+// The branch's open batches have one row per allowed output.
+export function countOpenBatches(batches: StockPlanning["batches"]) {
+  return new Set(batches.map((batch) => batch.id)).size;
+}
+
+// Match the Needs Attention filter, assigning just one primary reason per item.
+export function summarizeStockAttention(products: PlanningProduct[], today: string) {
+  const reasons = { "Out of stock": 0, "Shortage forecast": 0, "Overdue supply": 0, "Check units": 0 };
+  let total = 0;
+  for (const product of products) {
+    const coverage = projectCoverage(product, today);
+    if (!coverage.attention) continue;
+    total++;
+    if (product.mixed || coverage.unitConflict) reasons["Check units"]++;
+    else if (coverage.outOfStock) reasons["Out of stock"]++;
+    else if (coverage.shortage !== null) reasons["Shortage forecast"]++;
+    else if (coverage.overdue) reasons["Overdue supply"]++;
+  }
+  return { total, reasons };
 }
 
 export function recommendStock(product: PlanningProduct, today: string, leadDays: number, bufferDays: number) {

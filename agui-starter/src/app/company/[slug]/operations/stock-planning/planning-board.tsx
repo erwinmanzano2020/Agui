@@ -179,10 +179,12 @@ function ProductPlanning({ slug, data, product, requestId, receipt, catalogItem,
   </StationDialog>;
 }
 
-export function PlanningBoard({ slug, data, initialItem, requestId, receipt, receiptProducts, catalog, groups, initialGroup, templates }: {
+export function PlanningBoard({ slug, data, initialItem, requestId, receipt, receiptProducts, catalog, groups, initialGroup, templates, showSettings, showAll }: {
+  showAll?: boolean;
+  showSettings?: boolean;
   slug: string; data: StockPlanning; initialItem?: string; requestId: string; receipt: string | null; receiptProducts: string[]; catalog: PickerProduct[]; groups: PlanningGroup[]; templates: ProcessingData["templates"]; initialGroup?: string;
 }) {
-  const [filter, setFilter] = useState<"all" | "attention" | "missing">(receipt ? "all" : "attention");
+  const [filter, setFilter] = useState<"all" | "attention" | "missing">(receipt || showAll ? "all" : "attention");
   const [usage, setUsage] = useState<{ product?: string }>();
   const hasDataGap = (item: PlanningProduct) => (item.available !== null || item.usageDays > 0 || item.supply.length > 0)
     && item.dailyUse === null;
@@ -227,7 +229,7 @@ export function PlanningBoard({ slug, data, initialItem, requestId, receipt, rec
         </button>
         <button className={stationSecondary + " hq-choice"} aria-pressed={filter === "all"} onClick={() => setFilter("all")}>All products</button>
       </div>
-      <ForecastSource slug={slug} data={data} />
+      <ForecastSource slug={slug} data={data} initiallyOpen={showSettings} />
     </>}
     <input type="search" className={stationControl + " bg-card"} aria-label="Search planning products" placeholder="Search by product name or SKU"
       value={query} onChange={(event) => setQuery(event.target.value)} />
