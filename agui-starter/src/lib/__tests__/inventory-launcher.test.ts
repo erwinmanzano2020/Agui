@@ -11,6 +11,16 @@ it("distinguishes immediate shortages from later ones and avoids double counting
   ] }), { urgent: 1, pending: 1 });
 });
 
+it("alerts once for each out-of-stock product even without a usage forecast", () => {
+  const product: PlanningProduct = { id: "no-history", name: "Packs", sku: null, unit: "pack",
+    available: 0, mixed: false, dailyUse: null, usageDays: 0, supply: [] };
+  assert.deepEqual(planningAlertCounts({ today: "2026-12-12", products: [
+    product, { ...product, id: "no-use", dailyUse: 0 },
+    { ...product, id: "also-short", dailyUse: 2 }, { ...product, id: "in-stock", available: 1 },
+    { ...product, id: "mixed", mixed: true, available: null },
+  ] }), { urgent: 3, pending: 1 });
+});
+
 it("keeps a single badge across counts and planning, and escalates its color when urgent", () => {
   const pending: LauncherAlert = { app: "counts", count: 2, level: "pending", href: "/count", label: "counts", branch: "HQ" };
   assert.equal(badgeSummary([]).total, 0);

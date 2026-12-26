@@ -15,8 +15,9 @@ export function planningAlertCounts(data: Pick<StockPlanning, "today" | "product
   let pending = 0;
   for (const item of data.products) {
     const coverage = projectCoverage(item, data.today);
-    if (!item.mixed && coverage.shortage !== null && coverage.shortage < 1) urgent++;
-    else if (coverage.shortage !== null || coverage.overdue || item.mixed || coverage.unitConflict) pending++;
+    if (!coverage.attention) continue;
+    if (!item.mixed && (coverage.outOfStock || (coverage.shortage !== null && coverage.shortage < 1))) urgent++;
+    else pending++;
   }
   return { urgent, pending };
 }

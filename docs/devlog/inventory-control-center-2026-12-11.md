@@ -289,7 +289,7 @@ Catalog Settings displays option usage and supports rename, explicit merge, arch
 
 ## Inventory Release 1
 
-The owner authorized the scoped release from the deployed #542 baseline. One Inventory tile opens Overview. Other authorized apps retain their links. The launcher shows branch notices in the bell and Inventory badge, with amber for pending work and red for urgent shortages. Settings and appearance are available from the gear.
+The owner authorized the scoped release from the deployed #542 baseline. One Inventory tile opens Overview. Other authorized apps retain their links. The launcher shows branch notices in the bell and Inventory badge, with amber for pending work and red for urgent shortages. A known zero balance counts once even when the product has no usage history. Settings and appearance are available from the gear.
 
 Overview defaults to an assigned HQ or the first authorized branch. Managers can select another permitted branch. The daily cards open existing Receive, Send and sent records for returns. Processing counts distinct open batch IDs, Count Review opens pending submissions, and Stock & Planning shows one primary reason per flagged item. An unavailable count is omitted. Staff see Receive and Physical Count with Open ICC available in navigation. The Movements link goes to the existing movement history. Desktop navigation stays fixed while content scrolls.
 

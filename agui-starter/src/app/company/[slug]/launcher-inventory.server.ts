@@ -29,7 +29,7 @@ export async function loadLauncherInventory(houseId: string, root: string) {
       const href = `${root}/stock-planning?branch=${branch.id}&filter=attention`;
       if (urgent > 0) alerts.push({
         app: "planning", level: "urgent", count: urgent, branch: branch.name, href,
-        label: urgent === 1 ? "product expected to run short in less than a day" : "products expected to run short in less than a day",
+        label: urgent === 1 ? "product out of stock or short within a day" : "products out of stock or short within a day",
       });
       if (pending > 0) alerts.push({
         app: "planning", level: "pending", count: pending, branch: branch.name, href,
