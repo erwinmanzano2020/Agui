@@ -16,7 +16,7 @@ export default async function StockPlanningPage({ params, searchParams }: {
   const { slug } = await params;
   const filters = await searchParams;
   const settings = filters.settings === "forecast";
-  const showAll = filters.filter === "all";
+  const initialFilter = filters.filter === "attention" && !settings && !filters.receipt ? "attention" : "all";
   const root = `/company/${slug}/operations`;
   const { supabase } = await requireAuth(`${root}/stock-planning`);
   const house = await loadBusinessBySlug(slug);
@@ -33,14 +33,17 @@ export default async function StockPlanningPage({ params, searchParams }: {
   </InventoryWorkspace>;
   const receipt = filters.receipt && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(filters.receipt) ? filters.receipt : null;
   const args = { p_house: house.id, p_branch: selected.id };
-  const [result, receiptMatches, groupSettings, processing] = await Promise.all([
+  const [result, receiptMatches, groupSettings, processing, layout, weights, lead] = await Promise.all([
     supabase.rpc("operations_stock_planning", args),
     receipt ? supabase.rpc("operations_planning_receipt_products", { ...args, p_delivery: receipt }) : null,
     supabase.rpc("operations_planning_groups", { p_house: house.id }),
     receipt ? null : supabase.rpc("operations_get_processing_work", { p_house: house.id }),
+    supabase.rpc("operations_get_picker_layout", { p_house: house.id }),
+    supabase.rpc("operations_planning_weights", args),
+    supabase.rpc("operations_product_planning_lead", { p_house: house.id }),
   ]);
   if (result.error?.code === "42501") notFound();
-  if (result.error || !result.data || receiptMatches?.error) throw new Error("Could not load stock planning.");
+  if (result.error || !result.data || receiptMatches?.error || groupSettings.error || lead.error) throw new Error("Could not load stock planning.");
 
   const receiptProducts: string[] = receiptMatches?.data ?? [];
   const initialItem = filters.item ?? (receiptProducts.length === 1 ? receiptProducts[0] : undefined);
@@ -54,8 +57,9 @@ export default async function StockPlanningPage({ params, searchParams }: {
     </nav>
     </InventoryToolbar>
     <div className={styles.content}>
-    <PlanningBoard key={`${selected.id}:${receipt ?? ""}:${settings}:${showAll}`} showAll={showAll} showSettings={settings} slug={slug} data={result.data} initialItem={initialItem}
-      templates={processing?.data?.templates ?? []} groups={groupSettings.data ?? []} initialGroup={filters.group} catalog={picker.data.products} receipt={receipt} receiptProducts={receiptProducts} requestId={crypto.randomUUID()} />
+    {weights.error && <p role="status">Verified weight totals are unavailable.</p>}
+    <PlanningBoard key={`${selected.id}:${receipt ?? ""}:${settings}:${initialFilter}`} initialFilter={initialFilter} slug={slug} data={result.data} initialItem={initialItem} showSettings={settings}
+      layout={layout.data ?? undefined} lead={lead.data ?? {}} weights={weights.data ?? {}} templates={processing?.data?.templates ?? []} groups={groupSettings.data ?? []} initialGroup={filters.group} catalog={picker.data.products} receipt={receipt} receiptProducts={receiptProducts} requestId={crypto.randomUUID()} />
     </div>
   </InventoryWorkspace>;
 }

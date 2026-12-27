@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { stationControl, stationSecondary } from "../../station-controls";
 import { InventoryToolbar, inventoryWorkspaceData } from "../../inventory-workspace";
+import { loadAttentionRules } from "../../stock-planning/attention.server";
 import { countOpenBatches, summarizeStockAttention } from "../../stock-planning/forecast";
 import styles from "../../inventory-workspace.module.css";
 
@@ -56,15 +57,16 @@ export default async function InventoryOverview({ params, searchParams }: {
     <p className={styles.content}>You need an assigned branch to view inventory.</p>
   </>;
 
-  const [counts, planning] = scope.canManage ? await Promise.all([
+  const [counts, planning, calculate] = scope.canManage ? await Promise.all([
     supabase.rpc("operations_physical_count_workspace", { p_house: house.id, p_branch: selected.id }),
     supabase.rpc("operations_stock_planning", { p_house: house.id, p_branch: selected.id }),
-  ]) : [null, null];
+    loadAttentionRules(supabase, house.id).then((load) => load?.(selected.id)),
+  ]) : [null, null, null];
 
   const pending = counts?.data?.pending?.length;
   const data = planning?.data;
   const batches = data?.batches ? countOpenBatches(data.batches) : undefined;
-  const attention = data?.products ? summarizeStockAttention(data.products, data.today) : undefined;
+  const attention = data?.products && calculate ? summarizeStockAttention(data.products, data.today, calculate) : undefined;
   const branchName = encodeURIComponent(selected.name);
 
   return <>
@@ -87,7 +89,7 @@ export default async function InventoryOverview({ params, searchParams }: {
         </div>
         <div className={styles.overviewTasks}>
           <TaskCard title="Receive Stock" icon="receive" href={`${root}/staff-station`} action="Record delivery">
-            Enter quantities for newly arrived stock.
+            Enter quantities and box weights for incoming stock.
           </TaskCard>
           {scope.canManage ? <>
             <TaskCard title="Send Stock" icon="send" href={`${root}/hq-station/send`} action="Prepare dispatch">
@@ -118,7 +120,7 @@ export default async function InventoryOverview({ params, searchParams }: {
             Compare physical counts with recorded stock.
           </TaskCard>
           <TaskCard title="Stock & Planning" icon="planning"
-            href={`${root}/stock-planning?branch=${selected.id}${attention?.total ? "&filter=attention" : "&filter=all"}`}
+            href={`${root}/stock-planning?branch=${selected.id}${attention?.total ? "&filter=attention" : ""}`}
             metric={attention && { count: attention.total, label: attention.total === 1 ? "item to review" : "items to review" }}
             action={attention?.total ? "Review flagged items" : "View stock planning"}>
             {attention?.total ? <span className={styles.overviewReasons} role="list" aria-label="Primary reason per item">

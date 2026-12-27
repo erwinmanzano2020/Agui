@@ -2,7 +2,7 @@ import type { PickerProduct } from "./types";
 
 type QuantityProduct = Pick<PickerProduct, "unit" | "units">;
 type Unit = { code: string; label: string; whole: boolean; factor?: number };
-export type StockLine = { product: PickerProduct; entries: Record<string, string> };
+export type StockLine = { product: PickerProduct; entries: Record<string, string>; boxWeightsG?: number[]; unweighedBoxes?: number; countedWeightG?: number };
 export type StockAvailability = ReadonlyMap<string, { quantity: number; unit: string }>;
 
 export function productUnits(product: QuantityProduct): Unit[] {
@@ -26,13 +26,51 @@ export function formatUnitLabel(label: string, amount: number) {
   return normalized + unitSuffix(normalized, amount);
 }
 
+export const formatNetKg = (grams: number) => `${number.format(grams / 1000)} kg`;
+
+export function parseNetKg(value: string) {
+  const trimmed = value.trim();
+  return /^\d{1,11}(?:\.\d{1,3})?$/.test(trimmed) ? Math.round(Number(trimmed) * 1000) : null;
+}
+
+export function postingStockLine({ product, entries, boxWeightsG, unweighedBoxes }: StockLine) {
+  return {
+    product: product.id, entries,
+    ...(unweighedBoxes === undefined ? {} : { unweighed_boxes: unweighedBoxes }),
+    ...(boxWeightsG ? { box_weights_g: boxWeightsG } : {}),
+    ...(product.boxWeight?.mode === "fixed" ? { fixed_box_g: product.boxWeight.fixed_g } : {}),
+  };
+}
+
 export function quantityParts({ product, entries }: StockLine) {
   return productUnits(product).filter((unit) => entries[unit.code])
     .map((unit) => `${entries[unit.code]} ${formatUnitLabel(unit.label, Number(entries[unit.code]))}`);
 }
 
+export function netWeightLabel({ product, entries, boxWeightsG }: StockLine) {
+  const grams = boxWeightsG?.reduce((sum, weight) => sum + weight, 0) ??
+    (product.boxWeight?.fixed_g ? product.boxWeight.fixed_g * productUnits(product).reduce((sum, unit) =>
+      sum + Number(entries[unit.code] || 0) * (unit.factor ?? 1), 0) : 0);
+  return grams > 0 ? formatNetKg(grams) : null;
+}
+
+export function countingTotal({ product, entries }: StockLine) {
+  const units = productUnits(product);
+  if (!units.some((unit) => entries[unit.code] && (unit.factor ?? 1) > 1)) return null;
+  const base = units.reduce((sum, unit) => sum + Number(entries[unit.code] || 0) * (unit.factor ?? 1), 0);
+  return number.format(base) + " " + formatUnitLabel(product.unit, base);
+}
+
+export function progressLabel(weight: PickerProduct["boxWeight"]) {
+  if (!weight) return null;
+  if (weight.available_g != null) return formatNetKg(weight.available_g) + " net";
+  if (!weight.pending_boxes) return "Weight incomplete";
+  return (weight.known_g ? formatNetKg(weight.known_g) + " recorded · " : "")
+    + number.format(weight.pending_boxes) + " " + formatUnitLabel("box", weight.pending_boxes) + " unweighed";
+}
+
 export function showQuantities(line: StockLine) {
-  return quantityParts(line).join(" + ");
+  return [quantityParts(line).join(" + "), netWeightLabel(line) ?? countingTotal(line)].filter(Boolean).join(" · ");
 }
 
 const number = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 3 });

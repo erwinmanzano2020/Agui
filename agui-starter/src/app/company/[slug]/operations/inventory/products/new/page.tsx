@@ -42,7 +42,10 @@ export default async function AddProduct({ params, searchParams }: {
   const active = (catalog.data as PickerSettings[]).filter((item) => activeIds.has(item.id));
   const duplicate = active.find((item) => item.id === copy);
   if (copy && !duplicate) notFound();
-  const originalSetup = duplicate ? await supabase.rpc("operations_product_template_choices", { ...scope, p_product: duplicate.id }) : null;
+  const [originalSetup, weights] = duplicate ? await Promise.all([
+    supabase.rpc("operations_product_template_choices", { ...scope, p_product: duplicate.id }),
+    supabase.rpc("operations_box_weight_catalog", scope),
+  ]) : [null, null];
   if (originalSetup?.error) throw new Error("Could not load the source product settings.");
 
   return (
@@ -64,7 +67,7 @@ export default async function AddProduct({ params, searchParams }: {
       <ProductForm key={duplicate?.id ?? group ?? ""} slug={slug} productId={randomUUID()} inventory={inventory} groups={groups}
         templates={templateChoices.data.templates} supplyMethod={originalSetup?.data?.source ?? templateChoices.data.source}
         stockSummaries={summaries.data ?? []} initialGroup={groups.find((item) => item.id === (duplicate?.group_id ?? group))}
-        duplicate={duplicate} catalog={active.map(catalogPreviewProduct)} layout={layout.data ?? emptyPickerLayout} focusVariant={focus === "variant"}
+        duplicate={duplicate} boxWeight={duplicate ? weights?.data?.[duplicate.id] : undefined} catalog={active.map(catalogPreviewProduct)} layout={layout.data ?? emptyPickerLayout} focusVariant={focus === "variant"}
         options={catalogOptions(choices.data, groups, active)} />
     </main>
   );

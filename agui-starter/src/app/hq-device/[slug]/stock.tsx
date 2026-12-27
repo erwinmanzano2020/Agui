@@ -6,6 +6,7 @@ import { collectPickerSections, isRiceGroup, orderedPickerSections, pinLimit, re
 import { StationDialog, stationControl, stationPrimary, stationSecondary } from "@/app/company/[slug]/operations/station-dialog";
 import { StationSearchKeyboard, useStationScreen } from "@/app/company/[slug]/operations/station-input";
 import { formatStockQuantity, formatUnitLabel, productUnits } from "@/app/company/[slug]/operations/station-quantity";
+import { formatNetKg, progressLabel } from "@/app/company/[slug]/operations/quantity-format";
 import type { PickerProduct } from "@/app/company/[slug]/operations/types";
 import type { StationStockForecast, StationStockItem, StationStockQuantity } from "@/lib/db.types";
 import { loadDeviceStock, loadDeviceStockItem } from "./actions";
@@ -92,6 +93,17 @@ function groupStockLabel(products: PickerProduct[], quantity: number, unit: stri
   return `${counted.format(quantity)} ${formatUnitLabel(unit, quantity)}`;
 }
 
+function underlyingStock(products: PickerProduct[], quantity: number, unit: string) {
+  if (!products.length) return null;
+  if (products.length === 1 && products[0].boxWeight) return progressLabel(products[0].boxWeight);
+  if (products.every(({ boxWeight }) => boxWeight?.available_g != null)) {
+    return formatNetKg(products.reduce((sum, p) => sum + p.boxWeight!.available_g!, 0)) + " net";
+  }
+  if (products.some(({ boxWeight }) => boxWeight?.pending_boxes)) return "Weight incomplete";
+  const base = counted.format(quantity) + " " + formatUnitLabel(unit, quantity);
+  return groupStockLabel(products, quantity, unit) === base ? null : base;
+}
+
 function StockDetails({ product, available, branch, slug, outlook, today, close }: {
   product: PickerProduct; available: string; branch: string; slug: string; close: () => void;
   outlook?: StationStockForecast["products"][string]; today?: string;
@@ -113,6 +125,7 @@ function StockDetails({ product, available, branch, slug, outlook, today, close 
       <div className={panel + " bg-[var(--hq-soft)] p-4"}>
         <p>Ready to send</p>
         <strong className="text-2xl tabular-nums">{available}</strong>
+        {product.boxWeight && <p>{progressLabel(product.boxWeight)}</p>}
       </div>
       <div className={panel + " space-y-1 p-4"}>
         <h3 className="font-semibold">Days Left</h3>
@@ -282,6 +295,9 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
     return <>
       <span className="block font-bold">{caption}</span>
       <span className="mt-1 block text-base font-semibold tabular-nums lg:text-lg">{available}</span>
+      {stock.quantity != null && confirmed.length > 0 && !unknown.length && <span className="block text-sm font-medium tabular-nums">
+        {underlyingStock(confirmed, stock.quantity, confirmed[0].unit)}
+      </span>}
       {unknown.length > 0 && <button type="button" className={stockCheckButton + " mt-2"} onClick={() => openIssue("stock")}>
         {stockCheckLabel(unknown)}
       </button>}
@@ -313,7 +329,8 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
           {variantDetail && <small className="block text-sm text-muted-foreground">{variantDetail}</small>}
         </button>
       </td>
-      {!singleVariant && <td className={cell + " text-right text-lg font-semibold tabular-nums wrap-anywhere"}>{available}</td>}
+      {!singleVariant && <td className={cell + " text-right text-lg font-semibold tabular-nums wrap-anywhere"}>{available}
+        {item.boxWeight && <small className="block font-medium">{progressLabel(item.boxWeight)}</small>}</td>}
     </tr>;
   }
 
@@ -420,6 +437,9 @@ export function DeviceStock({ slug, onHome }: { slug: string; onHome: () => void
                     <span className="block text-base font-bold leading-snug lg:text-lg">{title}</span>
                     {qualifier && <span className="mt-0.5 block text-sm font-medium text-muted-foreground">{qualifier}</span>}
                     {groupStock && <span className="mt-0.5 block text-sm font-medium text-muted-foreground">{groupStock} total</span>}
+                    {groupStock && summary?.available != null && <span className="block text-sm font-medium tabular-nums">
+                      {underlyingStock(allMembers, summary.available, summary.unit)}
+                    </span>}
                   </div>
                 </th>;
                 return <tbody key={key} className={groupIndex % 2 === 0 ? "bg-card" : "bg-[var(--station-group-surface)]"}>

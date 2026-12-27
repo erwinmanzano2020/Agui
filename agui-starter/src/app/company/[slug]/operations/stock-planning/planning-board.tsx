@@ -1,5 +1,8 @@
 "use client";
 
+import type { PlanningWeights } from "@/lib/db.types";
+import type { PickerLayout } from "@/lib/operations-picker-layout.types";
+
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import type { PlanningGroup, PlanningProduct, PlanningSupply, StockPlanning } from "@/lib/db.types";
@@ -9,9 +12,10 @@ import { saveProcessingSchedule } from "./actions";
 import type { PickerProduct } from "../types";
 import { StationDialog } from "../station-dialog";
 import { stationControl, stationPrimary, stationSecondary } from "../station-controls";
-import { PlanningGroups } from "./planning-groups";
+import { PlanningSummary } from "./planning-summary-view";
 import { DailyUsage, ForecastSource, PlanningForm, SupplyActions } from "./planning-controls";
-import { addPlanningDays, projectCoverage, recommendStock } from "./forecast";
+import { addPlanningDays } from "./forecast";
+import { planningCoverage, summarizePlanning } from "./planning-summary";
 
 const number = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 3 });
 const rounded = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 1 });
@@ -134,26 +138,34 @@ function CancelSchedule({ slug, branch, id }: { slug: string; branch: string; id
   </form>;
 }
 
-function ProductPlanning({ slug, data, product, requestId, receipt, catalogItem, catalog, templates, group, recordUsage, close }: {
+function ProductPlanning({ slug, data, product, requestId, receipt, catalogItem, catalog, templates, group, weights, lead, recordUsage, close }: {
   slug: string; data: StockPlanning; product: PlanningProduct; requestId: string; receipt: string | null;
-  templates: ProcessingData["templates"]; catalog: PickerProduct[]; group?: PlanningGroup; catalogItem?: PickerProduct; recordUsage: () => void; close: () => void;
+  templates: ProcessingData["templates"]; catalog: PickerProduct[]; group?: PlanningGroup; weights: PlanningWeights; lead: Record<string, number>; catalogItem?: PickerProduct; recordUsage: () => void; close: () => void;
 }) {
-  const coverage = projectCoverage(product, data.today);
-  const recommendation = group?.restockDays && recommendStock(product, data.today, group.restockDays, group.bufferDays);
-  const suggested = recommendation && recommendation.suggested > 0 ? Math.ceil(recommendation.suggested * 1000) / 1000 : undefined;
+  const coverage = planningCoverage(catalog, group ? [group] : [], weights, lead)(product, data.today);
+  const target = summarizePlanning([{ item: product, catalog: catalogItem }], group, data.today, weights, false, lead);
+  const suggested = target.useKg ? undefined : target.suggested || undefined;
+  const targetAmount = (value: number) => quantityLabel(value, target.unit, target.useKg ? undefined : catalogItem);
   const supply = receipt ? product.supply.filter((entry) => entry.kind === "delivery") : product.supply;
   return <StationDialog title={product.name} subtitle={data.branch.name} onDismiss={close} wide>
     <div className="space-y-3">
       <div className="grid gap-2 sm:grid-cols-3">
         <div className={panel}><p>Available</p>
           <strong>{product.available === null ? "Unknown" : quantityLabel(product.available, product.unit, catalogItem)}</strong>
+          {target.useKg && <p className="text-sm">{target.available === null ? "Verified kg unavailable" : targetAmount(target.available)}</p>}
         </div>
-        <div className={panel}><p>Days on hand</p><strong>{coverage.daysLeft === null ? "Unavailable" : daysLabel(coverage.daysLeft)}</strong></div>
+        <div className={panel}><p>Days on hand</p><strong>{target.days === null ? "Unavailable" : daysLabel(target.days)}</strong></div>
         <div className={panel}><p>Recent usage</p>
-          <strong>{product.dailyUse === null ? "Needs more history" : `${rounded.format(product.dailyUse)} ${product.unit}/day`}</strong>
-          <p className="text-sm">{historyProgress(product, data.source)}{forecastBasis(product)}</p>
+          <strong>{target.rate === null ? "Need more history" : `${rounded.format(target.rate)} ${target.unit}/day`}</strong>
+          <p className="text-sm">{target.useKg && weights[product.id] ? data.source === "dispatch"
+            ? "Uses completed days of verified dispatch weight." : "Choose Send Stock as the forecast source for verified box weights."
+            : <>{historyProgress(product, data.source)}{forecastBasis(product)}</>}</p>
         </div>
       </div>
+      {target.minimum !== null && target.maximum !== null && <p>
+        Suggested min {targetAmount(target.minimum)} · Suggested max {targetAmount(target.maximum)}
+        {target.suggested > 0 && <> · Restock {targetAmount(target.suggested)}</>}
+      </p>}
       {coverage.shortage !== null && !coverage.outOfStock && <p role="status">
         Expected shortage around {dateLabel(addPlanningDays(data.today, Math.floor(coverage.shortage)))} at the current usage rate.
       </p>}
@@ -179,12 +191,11 @@ function ProductPlanning({ slug, data, product, requestId, receipt, catalogItem,
   </StationDialog>;
 }
 
-export function PlanningBoard({ slug, data, initialItem, requestId, receipt, receiptProducts, catalog, groups, initialGroup, templates, showSettings, showAll }: {
-  showAll?: boolean;
-  showSettings?: boolean;
-  slug: string; data: StockPlanning; initialItem?: string; requestId: string; receipt: string | null; receiptProducts: string[]; catalog: PickerProduct[]; groups: PlanningGroup[]; templates: ProcessingData["templates"]; initialGroup?: string;
+export function PlanningBoard({ slug, data, initialFilter, initialItem, requestId, receipt, receiptProducts, catalog, groups, initialGroup, templates, showSettings, layout, weights, lead }: {
+  initialFilter: "all" | "attention";
+  slug: string; data: StockPlanning; initialItem?: string; requestId: string; receipt: string | null; receiptProducts: string[]; catalog: PickerProduct[]; groups: PlanningGroup[]; templates: ProcessingData["templates"]; initialGroup?: string; showSettings?: boolean; layout?: PickerLayout; weights: PlanningWeights; lead: Record<string, number>;
 }) {
-  const [filter, setFilter] = useState<"all" | "attention" | "missing">(receipt || showAll ? "all" : "attention");
+  const [filter, setFilter] = useState<"all" | "attention" | "missing">(initialFilter);
   const [usage, setUsage] = useState<{ product?: string }>();
   const hasDataGap = (item: PlanningProduct) => (item.available !== null || item.usageDays > 0 || item.supply.length > 0)
     && item.dailyUse === null;
@@ -192,14 +203,19 @@ export function PlanningBoard({ slug, data, initialItem, requestId, receipt, rec
   const [selected, setSelected] = useState<string | undefined>(initialItem);
   const product = data.products.find((item) => item.id === selected);
   const catalogById = new Map(catalog.map((entry) => [entry.id, entry]));
-  const rows = data.products.map((item) => ({ item, coverage: projectCoverage(item, data.today) }));
+  const calculate = planningCoverage(catalog, groups, weights, lead);
+  const rows = data.products.map((item) => ({ item, coverage: calculate(item, data.today) }));
   const attention = rows.filter((row) => row.coverage.attention).length;
   const missing = rows.filter((row) => hasDataGap(row.item)).length;
   const receiptsByProduct = new Set(receiptProducts);
   const search = query.trim().toLowerCase().split(/\s+/);
   const visible = rows.filter(({ item, coverage }) =>
     (!receipt || receiptsByProduct.has(item.id))
-    && (filter === "all" || (filter === "attention" ? coverage.attention : hasDataGap(item))) && search.every((term) => `${item.name} ${item.sku ?? ""}`.toLowerCase().includes(term)));
+    && (filter === "all" || (filter === "attention" ? coverage.attention : hasDataGap(item))) && search.every((term) => {
+      const product = catalogById.get(item.id);
+      return [item.name, item.sku, product?.section, product?.brand, product?.form, product?.product_line]
+        .join(" ").toLowerCase().includes(term);
+    }));
   if (filter === "attention") visible.sort((a, b) => Number(b.coverage.outOfStock) - Number(a.coverage.outOfStock) ||
     (a.coverage.shortage ?? Infinity) - (b.coverage.shortage ?? Infinity) || a.item.name.localeCompare(b.item.name));
 
@@ -233,9 +249,9 @@ export function PlanningBoard({ slug, data, initialItem, requestId, receipt, rec
     </>}
     <input type="search" className={stationControl + " bg-card"} aria-label="Search planning products" placeholder="Search by product name or SKU"
       value={query} onChange={(event) => setQuery(event.target.value)} />
-    {!receipt && <PlanningGroups slug={slug} today={data.today} groups={groups} products={data.products} catalog={catalog}
+    {!receipt && <PlanningSummary slug={slug} today={data.today} groups={groups} products={data.products} catalog={catalog} layout={layout} weights={weights} lead={lead} source={data.source}
       visibleIds={new Set(visible.map(({ item }) => item.id))} initialGroup={initialGroup} openProduct={setSelected} />}
-    {visible.length ? <div className="overflow-x-auto rounded-xl border border-border bg-card">
+    {receipt && (visible.length ? <div className="overflow-x-auto rounded-xl border border-border bg-card">
       <table className="w-full min-w-[44rem] text-left">
         <thead className="border-b border-border bg-[var(--hq-soft)]">
           <tr>{["Product","Available","Days on hand","Next confirmed","Next action"].map((label) => <th scope="col" key={label} className="p-3">{label}</th>)}</tr>
@@ -248,8 +264,8 @@ export function PlanningBoard({ slug, data, initialItem, requestId, receipt, rec
             </th>
             <td className="p-3 font-semibold tabular-nums">{item.available === null ? "Unknown" : quantityLabel(item.available, item.unit, catalogById.get(item.id))}</td>
             <td className="p-3">
-              {coverage.daysLeft === null ? item.dailyUse === 0 ? "No recent usage" : item.available === null ? "Unavailable" : "Needs more history"
-                : <><strong>{daysLabel(coverage.daysLeft)}</strong><small className="block text-muted-foreground">{rounded.format(item.dailyUse ?? 0)} {formatUnitLabel(item.unit, item.dailyUse ?? 0)}/day{forecastBasis(item)}</small></>}
+              {coverage.daysLeft === null ? coverage.rate === 0 ? "No recent usage" : item.available === null ? "Unavailable" : "Needs more history"
+                : <><strong>{daysLabel(coverage.daysLeft)}</strong><small className="block text-muted-foreground">{rounded.format(coverage.rate ?? 0)} {formatUnitLabel(coverage.unit, coverage.rate ?? 0)}/day{coverage.unit === item.unit && forecastBasis(item)}</small></>}
               {coverage.daysLeft === null && item.dailyUse === null && item.available !== null && !item.mixed
                 && <small className="block text-muted-foreground">{historyProgress(item, data.source)}</small>}
             </td>
@@ -279,9 +295,8 @@ export function PlanningBoard({ slug, data, initialItem, requestId, receipt, rec
           </tr>)}
         </tbody>
       </table>
-    </div> : <p role="status" className={panel}>{receipt ? "No open confirmations match this receipt." : filter === "attention"
-      ? "No matching shortages or supply issues." : filter === "missing" ? "No matching data gaps." : "No matching products."}</p>}
-    {product && !usage && <ProductPlanning key={product.id} slug={slug} data={data} product={product} requestId={requestId}
+    </div> : <p role="status" className={panel}>No open confirmations match this receipt.</p>)}
+    {product && !usage && <ProductPlanning weights={weights} lead={lead} key={product.id} slug={slug} data={data} product={product} requestId={requestId}
       receipt={receipt} catalogItem={catalogById.get(product.id)} catalog={catalog} templates={templates}
       group={groups.find((group) => group.id === catalogById.get(product.id)?.group_id)} recordUsage={() => setUsage({ product: product.id })} close={() => setSelected(undefined)} />}
     {usage && <DailyUsage slug={slug} data={data} catalog={catalog} focusProduct={usage.product} close={() => setUsage(undefined)} />}

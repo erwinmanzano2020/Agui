@@ -35,16 +35,21 @@ export async function loadPairedDevice(slug: string) {
   if (!session) return null;
   const db = await createServerSupabaseClient();
   const args = { p_slug: slug, p_session: session };
-  const [{ data, error }, { data: tasks, error: taskError }, { data: returns, error: returnError }, { data: layout, error: layoutError }] = await Promise.all([
+  const [{ data, error }, { data: tasks, error: taskError }, { data: returns, error: returnError }, { data: layout, error: layoutError }, weights] = await Promise.all([
     db.rpc("operations_get_hq_device", args), db.rpc("operations_get_paired_tasks", args),
     db.rpc("operations_paired_returns", args), db.rpc("operations_get_paired_picker_layout", args),
+    db.rpc("operations_paired_box_weights", args),
   ]);
   if (error) throw new Error("Could not load Inventory Control Center.");
   // The existing Send station can load while the additive migration is rolling out.
   if (taskError && taskError.code !== "PGRST202") throw new Error("Could not load station tasks.");
   if (returnError && returnError.code !== "PGRST202") throw new Error("Could not load stock returns.");
   if (layoutError && layoutError.code !== "PGRST202") throw new Error("Could not load the picker layout.");
-  return data ? { ...data, tasks, returns, layout: layout ?? emptyPickerLayout } : null;
+  if (weights.error) throw new Error("Could not load station box weight settings.");
+  if (!data) return null;
+  const products = data.products.map((product) => ({ ...product, boxWeight: weights.data?.[product.id] }));
+  if (tasks?.receiving) tasks.receiving.products = tasks.receiving.products.map((product) => ({ ...product, boxWeight: weights.data?.[product.id] }));
+  return { ...data, products, tasks, returns, layout: layout ?? emptyPickerLayout };
 }
 
 export async function pairHqDevice(slug: string, _state: { error?: string }, form: FormData): Promise<{ error?: string }> {
@@ -133,7 +138,9 @@ export async function findDeviceReleases(slug: string, query: string, release: s
 }
 
 type ReturnRequest = { id: string; reason: string } & (
-  | { kind: "return"; release: string; lines: { product: string; restocked: number; held: number }[] }
+  | { kind: "return"; release: string; lines: {
+    product: string; restocked: number; held: number; restocked_weight_g?: number; held_weight_g?: number;
+  }[] }
   | { kind: "checking"; receipt: string; product: string; restocked: number; writtenOff: number }
 );
 
@@ -166,14 +173,16 @@ export async function loadDeviceStock(slug: string) {
   if (!session) return null;
   const db = await createServerSupabaseClient();
   const scope = { p_slug: slug, p_session: session };
-  const [{ data, error }, forecast] = await Promise.all([
+  const [{ data, error }, forecast, weights] = await Promise.all([
     db.rpc("operations_get_hq_device", scope),
-    db.rpc("operations_paired_stock_forecast", scope),
+    db.rpc("operations_paired_stock_forecast", scope), db.rpc("operations_paired_box_weights", scope),
   ]);
   if (error) throw new Error("Could not load stock.");
   const branch = data?.branches[0];
   if (!data || !branch) return null;
-  return { branch: branch.name, branchId: branch.id, products: data.products, balances: data.balances, forecast: forecast.data, checkedAt: new Date().toISOString() };
+  if (weights.error) throw new Error("Could not load stock weights.");
+  const products = data.products.map((product) => ({ ...product, boxWeight: weights.data?.[product.id] }));
+  return { branch: branch.name, branchId: branch.id, products, balances: data.balances, forecast: forecast.data, checkedAt: new Date().toISOString() };
 }
 
 export async function loadDeviceStockItem(slug: string, product: string) {
@@ -213,9 +222,9 @@ export async function submitDeviceCount(slug: string, employee: string, pin: str
     p_slug: slug, p_session: session, p_employee: employee, p_pin: pin,
     p_count: draft.p_count, p_product: draft.p_product, p_unit: draft.p_unit, p_expected: draft.p_expected, p_entries: draft.p_entries,
   });
-  if (error?.code === "OPC01") return { error: "Stock or units changed. Close and open the count again." };
+  if (error?.code === "OPC01") return { error: "Stock, units, or weight changed. Close and open the count again." };
   if (error?.code === "42501") return { error: "This item is unavailable for counting at this branch." };
-  if (error?.code === "22023" || error?.code === "23514") return { error: "Check the entered quantities and counting units." };
+  if (error?.code === "22023" || error?.code === "23514") return { error: "Check the entered quantities, counting units, and net kg." };
   if (error?.code === "23505") return { error: "This count reference was already used. Ask your manager to check the pending counts." };
   if (error || !data) return { error: "Could not confirm the count. Try again with the same count." };
   if (data.status !== "saved") return { error: deviceMessages[data.status] };

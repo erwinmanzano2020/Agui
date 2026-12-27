@@ -44,6 +44,7 @@ export default async function Products({ params, searchParams }: {
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-semibold">Manage products</h1>
       <div className="flex flex-wrap gap-2">
+        <Link href={inventory + "/products/weights"} className={stationSecondary}>Set up box weights</Link>
         <Link href={inventory + "/products/bulk"} className={stationSecondary}>Bulk edit</Link>
         <Link href={inventory + "/products/options"} className={stationSecondary}>Catalog Settings</Link>
         <Link href={inventory + "/products/groups"} className={stationSecondary}>Manage Product Groups</Link>

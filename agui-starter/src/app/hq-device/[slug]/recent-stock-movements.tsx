@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { StationDialog } from "@/app/company/[slug]/operations/station-dialog";
-import { formatStockQuantity } from "@/app/company/[slug]/operations/quantity-format";
+import { formatNetKg, formatStockQuantity } from "@/app/company/[slug]/operations/quantity-format";
 import type { PickerProduct } from "@/app/company/[slug]/operations/types";
 import type { StationStockItem, StationStockMovement } from "@/lib/db.types";
 import { loadDeviceStockItem } from "./actions";
@@ -15,6 +15,7 @@ export function MovementList({ product, branch, movements }: {
   return movements.length ? <ul className="divide-y divide-border">
     {movements.map((entry, index) => <li key={entry.at + "/" + index} className="flex flex-wrap justify-between gap-2 py-3">
       <p>{entry.label} <strong>{formatStockQuantity(product, entry.quantity, entry.unit)}</strong>
+        {entry.weightG != null && ` · ${formatNetKg(entry.weightG)} net`}
         {entry.destination && (entry.label === "Sent" ? " to " : " from ") + entry.destination}</p>
       <time className="text-sm text-muted-foreground" dateTime={entry.at}>{timestamp.format(new Date(entry.at))}</time>
     </li>)}

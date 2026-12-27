@@ -37,6 +37,13 @@
 .toolbar { position: sticky; inset-block-start: 0; z-index: 5; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; min-height: 3.5rem; padding: .625rem 1.125rem; border-bottom: 1px solid var(--color-border); background: var(--color-card); }
 .toolbar h1 { font-size: 1.25rem; line-height: 1.25; font-weight: 700; }
 .content { padding: 1rem 1.125rem 1.5rem; }
+.content table thead { position: sticky; top: var(--inventory-table-top, 4rem); z-index: 1; background: var(--inventory-nav); }
+.content th { text-align: start; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; }
+.card { display: grid; gap: .5rem; padding: .875rem; border: 1px solid var(--color-border); border-radius: .625rem; background: var(--color-card); color: inherit; }
+.card:hover { background: var(--inventory-nav); }
+.card[data-pending="true"] { background: var(--inventory-nav); }
+.card strong { font-size: 1.5rem; line-height: 1.15; }
 .overviewBranchForm { display: flex; align-items: center; gap: .5rem; max-width: 100%; }
 .overviewBranchForm select { width: auto; min-width: 0; max-width: min(42vw, 16rem); }
 .overviewSection + .overviewSection { margin-block-start: 1.25rem; }
@@ -75,9 +82,29 @@
 :global(.dark) .overviewLead h2 span, :global(.dark) .overviewTaskDescription { color: #b8c9bf; }
 :global(.dark) .overviewSection { --inventory-green: #a6d5bd; }
 :global(.dark) .overviewTaskMetric[data-pending="true"] strong { color: #f0bd78; }
+.panel { border: 1px solid var(--color-border); border-radius: .625rem; background: var(--color-card); }
+.table { width: 100%; border-collapse: collapse; text-align: start; }
+.table :is(th,td) { padding: .625rem .875rem; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.countTable { min-width: 0; }
+.content .setupTable thead { top: 3.5rem; }
+.setupTable th { white-space: nowrap; }
+@media (max-width: 65rem) {
+  .setupTable { overflow-x: auto; }
+  .content .setupTable thead { position: static; }
+}
+.summaryTable th, .summaryTable td { vertical-align: top; }
+.summaryTable :is(td,th):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.summaryTable td a { display: inline-flex; min-height: 2.5rem; align-items: center; }
 @media (max-width: 65rem) {
   .overviewTasks { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .summaryTable { overflow-x: auto; }
+  .summaryTable table { min-width: 43rem; }
+  .summaryTable table thead { position: static; }
 }
+.table tbody tr:last-child td { border-bottom: 0; }
+.table td a { text-decoration: underline; text-underline-offset: .16em; }
+.table td:last-child { font-variant-numeric: tabular-nums; }
+.table thead th { font-size: .8125rem; }
 @media (max-width: 48rem) {
   .app { grid-template-areas: "header" "sidebar" "body"; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; height: auto; min-height: 100dvh; }
   .overviewTasks { grid-template-columns: minmax(0,1fr); }
@@ -86,4 +113,8 @@
   .sidebar .workspaceBack { margin: 0; border: 0; }
   .sidebar a { white-space: nowrap; }
   .body { overflow: visible; }
+  .content table thead { position: static; }
+  .countTable { overflow-x: auto; }
+  .countTable table { min-width: 30rem; }
+  .table :is(th,td) { padding-inline: .375rem; }
 }

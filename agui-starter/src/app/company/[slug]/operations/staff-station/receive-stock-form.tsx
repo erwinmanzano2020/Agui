@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ProductPicker } from "../product-picker";
 import { StationDialog, stationControl, stationPrimary, stationSecondary } from "../station-dialog";
+import { postingStockLine } from "../quantity-format";
 import { SelectedStock, StationQuantity, type StockLine } from "../station-quantity";
 import type { CatalogProduct, DeliveryLine, PickerData, PickerProduct, ReceivingDetails } from "../types";
 import { describeReceivingDetails, emptyReceivingDetails, prepareReceivingDetails, type ReceivingProblem } from "../receiving-details";
@@ -117,7 +118,7 @@ export default function ReceiveStockForm({ slug, branches, products, canManage, 
     setSubmitError("");
     setCanEdit(true);
     setDraft({
-      branch, lines: lines.map(({ product, entries }) => ({ product: product.id, entries })),
+      branch, lines: lines.map(postingStockLine),
       request: crypto.randomUUID(), details: validated.details,
     });
     setStep("review");
@@ -207,7 +208,7 @@ export default function ReceiveStockForm({ slug, branches, products, canManage, 
             onRemove={(id) => { setLines((current) => current.filter((line) => line.product.id !== id)); setProblem(null); }} />
         </section>,
       }} />}
-    {configured && options && <StationQuantity options={options} initial={lines} delivery
+    {configured && options && <StationQuantity options={options} initial={lines} captureWeight delivery
       onAdd={addLine} onDismiss={() => setOptions(null)} />}
   </>;
 

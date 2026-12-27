@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { HeldReturn, ReturnRelease, StationReturns, StockReturnDetails } from "@/lib/db.types";
 import { StationDialog, stationControl, stationPrimary, stationSecondary } from "@/app/company/[slug]/operations/station-dialog";
 import { StationNameKeyboard } from "@/app/company/[slug]/operations/station-input";
+import { formatNetKg, parseNetKg } from "@/app/company/[slug]/operations/quantity-format";
 import { findDeviceReleases, saveDeviceReturn } from "./actions";
 
 const date = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" });
@@ -166,13 +167,20 @@ export function DeviceReturns({ kind, slug, data, onHome }: {
       const restock = amount(product + "/restock"), hold = amount(product + "/hold");
       return valid(restock, whole) && valid(hold, whole) && unitsFit(restock, hold, remaining);
     });
+  const grams = (product: string, kind: "restock" | "hold") => parseNetKg(amounts[product + "/" + kind + "-kg"] ?? "");
+  const missingWeight = lines.some(({ product, weightMode }) => weightMode === "variable" &&
+    (["restock", "hold"] as const).some((kind) => amount(product + "/" + kind) > 0 && (grams(product, kind) ?? 0) <= 0));
 
   function review() {
     const payload = { id: crypto.randomUUID(), reason: reason.trim() };
     if (held) setDraft({ ...payload, kind: "checking", receipt: held.receipt, product: held.product, restocked: amount("restock"), writtenOff: amount("off") });
-    if (release) setDraft({ ...payload, kind: "return", release: release.id, lines: lines.map(({ product }) => ({
-      product, restocked: amount(product + "/restock"), held: amount(product + "/hold"),
-    })).filter((line) => line.restocked || line.held) });
+    if (release) setDraft({ ...payload, kind: "return", release: release.id, lines: lines.map(({ product, weightMode }) => {
+      const restocked = amount(product + "/restock"), held = amount(product + "/hold");
+      return { product, restocked, held,
+        ...(weightMode === "variable" && restocked > 0 ? { restocked_weight_g: grams(product, "restock") ?? undefined } : {}),
+        ...(weightMode === "variable" && held > 0 ? { held_weight_g: grams(product, "hold") ?? undefined } : {}),
+      };
+    }).filter((line) => line.restocked || line.held) });
   }
 
   function quantityField(target: QuantityTarget) {
@@ -238,16 +246,26 @@ export function DeviceReturns({ kind, slug, data, onHome }: {
               {quantityField({ key: line.product + "/restock", label: "Restock", unit: line.unit, whole: line.whole, max: line.remaining })}
               {quantityField({ key: line.product + "/hold", label: "Damaged / Needs checking", unit: line.unit, whole: line.whole, max: line.remaining })}
             </div>
+            {line.weightMode === "fixed" && line.fixedWeightG != null && <p className="text-sm">
+              Saved release weight {formatNetKg(line.fixedWeightG)} per box
+            </p>}
+            {line.weightMode === "variable" && <div className="grid gap-2 sm:grid-cols-2">
+              {amount(line.product + "/restock") > 0 && quantityField({
+                key: line.product + "/restock-kg", label: "Restock net weight", unit: "kg", whole: false, max: 9_999_999.999 })}
+              {amount(line.product + "/hold") > 0 && quantityField({
+                key: line.product + "/hold-kg", label: "For checking net weight", unit: "kg", whole: false, max: 9_999_999.999 })}
+            </div>}
           </div>)}
         </>}
         {!quantitiesFit && <p role="alert">The two quantities together must fit the amount available above.</p>}
+        {missingWeight && <p role="status">Enter the actual net kg for each returned portion.</p>}
         <div className="flex flex-wrap items-end gap-2">
           <label className="min-w-44 flex-1 font-medium">Reason
             <input className={stationControl} maxLength={240} value={reason} onChange={(event) => setReason(event.target.value)} />
           </label>
           <button type="button" className={stationSecondary} onClick={() => setKeyboard("reason")}>Keyboard</button>
         </div>
-        <button type="button" className={stationPrimary} disabled={!hasQuantity || !quantitiesFit || !reason.trim()} onClick={review}>
+        <button type="button" className={stationPrimary} disabled={!hasQuantity || !quantitiesFit || missingWeight || !reason.trim()} onClick={review}>
           {checking ? "Save decision" : "Record return"}
         </button>
       </>}

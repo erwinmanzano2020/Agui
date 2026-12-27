@@ -11,20 +11,22 @@ function daysBetween(later: string, earlier: string) {
   return (Date.parse(later) - Date.parse(earlier)) / dayMs;
 }
 
-export function projectCoverage(product: PlanningProduct, today: string) {
+export function projectCoverage(product: PlanningProduct, today: string, basis?: {
+  days: number | null; rate: number | null; supplyFactor: number | null; targetDays: number;
+}) {
   const confirmed = product.supply.filter((entry) => entry.matchesUnit && entry.day >= today)
     .sort((a, b) => a.day.localeCompare(b.day));
   const next = confirmed[0] ?? null;
   const overdue = product.supply.some((entry) => entry.matchesUnit && entry.day < today);
   const unitConflict = product.supply.some((entry) => !entry.matchesUnit);
-  const rate = product.dailyUse;
-  const daysLeft = product.available !== null && rate !== null && rate > 0 ? Math.max(0, product.available) / rate : null;
+  const rate = basis ? basis.rate : product.dailyUse;
+  const daysLeft = basis ? basis.days : product.available !== null && rate !== null && rate > 0 ? Math.max(0, product.available) / rate : null;
   let shortage: number | null = null;
   let coveredThrough: string | null = null;
   let includesSupply = false;
 
   if (daysLeft !== null && rate) {
-    const horizon = Math.max(warningDays, next ? daysBetween(next.day, today) : 0);
+    const horizon = Math.max(warningDays, basis?.targetDays ?? 0, next ? daysBetween(next.day, today) : 0);
     let coveredUntil = daysLeft;
     for (const supply of confirmed) {
       const arrival = daysBetween(supply.day, today);
@@ -33,7 +35,9 @@ export function projectCoverage(product: PlanningProduct, today: string) {
         shortage = coveredUntil;
         break;
       }
-      coveredUntil += supply.quantity / rate;
+      // A scheduled variable box has no verified kg until it arrives.
+      if (basis?.supplyFactor === null) continue;
+      coveredUntil += supply.quantity * (basis?.supplyFactor ?? 1) / rate;
       includesSupply = true;
     }
     if (shortage === null && coveredUntil + 0.000001 < horizon) shortage = coveredUntil;
@@ -50,11 +54,11 @@ export function countOpenBatches(batches: StockPlanning["batches"]) {
 }
 
 // Match the Needs Attention filter, assigning just one primary reason per item.
-export function summarizeStockAttention(products: PlanningProduct[], today: string) {
+export function summarizeStockAttention(products: PlanningProduct[], today: string, calculate = projectCoverage) {
   const reasons = { "Out of stock": 0, "Shortage forecast": 0, "Overdue supply": 0, "Check units": 0 };
   let total = 0;
   for (const product of products) {
-    const coverage = projectCoverage(product, today);
+    const coverage = calculate(product, today);
     if (!coverage.attention) continue;
     total++;
     if (product.mixed || coverage.unitConflict) reasons["Check units"]++;

@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import type { StockReturnDetails } from "@/lib/db.types";
 import { stationControl, stationPrimary } from "../../../station-controls";
+import { formatNetKg } from "../../../quantity-format";
 import { recordReturn } from "./actions";
 
 const quantity = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 3 });
@@ -35,6 +36,17 @@ export function ReturnForm({ slug, release, request, lines }: {
           <input aria-label={`Keep ${line.name} for checking in ${line.unit}`} type="number" inputMode={line.whole ? "numeric" : "decimal"}
             {...field(`held:${line.product}`)} className={stationControl} min={0} max={line.remaining} step={line.whole ? 1 : 0.001} />
         </label>
+      </div>}
+      {line.weightMode === "fixed" && line.fixedWeightG != null && <p className="text-sm">
+        Saved release weight {formatNetKg(line.fixedWeightG)} per box
+      </p>}
+      {line.weightMode === "variable" && <div className="grid gap-2 sm:grid-cols-2">
+        {Number(draft[`restocked:${line.product}`]) > 0 && <label className="text-sm font-medium">Restock net kg
+          <input {...field(`restocked_weight_g:${line.product}`)} className={stationControl} inputMode="decimal" required />
+        </label>}
+        {Number(draft[`held:${line.product}`]) > 0 && <label className="text-sm font-medium">For checking net kg
+          <input {...field(`held_weight_g:${line.product}`)} className={stationControl} inputMode="decimal" required />
+        </label>}
       </div>}
     </fieldset>)}
     <label className="block text-sm font-medium">Reason for return
