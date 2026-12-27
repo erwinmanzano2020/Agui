@@ -14,8 +14,8 @@ import { StationDialog } from "../station-dialog";
 import { stationControl, stationPrimary, stationSecondary } from "../station-controls";
 import { PlanningSummary } from "./planning-summary-view";
 import { DailyUsage, ForecastSource, PlanningForm, SupplyActions } from "./planning-controls";
-import { addPlanningDays, projectCoverage } from "./forecast";
-import { summarizePlanning } from "./planning-summary";
+import { addPlanningDays } from "./forecast";
+import { planningCoverage, summarizePlanning } from "./planning-summary";
 
 const number = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 3 });
 const rounded = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 1 });
@@ -142,7 +142,7 @@ function ProductPlanning({ slug, data, product, requestId, receipt, catalogItem,
   slug: string; data: StockPlanning; product: PlanningProduct; requestId: string; receipt: string | null;
   templates: ProcessingData["templates"]; catalog: PickerProduct[]; group?: PlanningGroup; weights: PlanningWeights; lead: Record<string, number>; catalogItem?: PickerProduct; recordUsage: () => void; close: () => void;
 }) {
-  const coverage = projectCoverage(product, data.today);
+  const coverage = planningCoverage(catalog, group ? [group] : [], weights, lead)(product, data.today);
   const target = summarizePlanning([{ item: product, catalog: catalogItem }], group, data.today, weights, false, lead);
   const suggested = target.useKg ? undefined : target.suggested || undefined;
   const targetAmount = (value: number) => quantityLabel(value, target.unit, target.useKg ? undefined : catalogItem);
@@ -166,7 +166,7 @@ function ProductPlanning({ slug, data, product, requestId, receipt, catalogItem,
         Suggested min {targetAmount(target.minimum)} · Suggested max {targetAmount(target.maximum)}
         {target.suggested > 0 && <> · Restock {targetAmount(target.suggested)}</>}
       </p>}
-      {!target.useKg && coverage.shortage !== null && !coverage.outOfStock && <p role="status">
+      {coverage.shortage !== null && !coverage.outOfStock && <p role="status">
         Expected shortage around {dateLabel(addPlanningDays(data.today, Math.floor(coverage.shortage)))} at the current usage rate.
       </p>}
       {!!supply.length && <section className={panel + " space-y-2"}>
@@ -203,7 +203,8 @@ export function PlanningBoard({ slug, data, initialFilter, initialItem, requestI
   const [selected, setSelected] = useState<string | undefined>(initialItem);
   const product = data.products.find((item) => item.id === selected);
   const catalogById = new Map(catalog.map((entry) => [entry.id, entry]));
-  const rows = data.products.map((item) => ({ item, coverage: projectCoverage(item, data.today) }));
+  const calculate = planningCoverage(catalog, groups, weights, lead);
+  const rows = data.products.map((item) => ({ item, coverage: calculate(item, data.today) }));
   const attention = rows.filter((row) => row.coverage.attention).length;
   const missing = rows.filter((row) => hasDataGap(row.item)).length;
   const receiptsByProduct = new Set(receiptProducts);
@@ -263,8 +264,8 @@ export function PlanningBoard({ slug, data, initialFilter, initialItem, requestI
             </th>
             <td className="p-3 font-semibold tabular-nums">{item.available === null ? "Unknown" : quantityLabel(item.available, item.unit, catalogById.get(item.id))}</td>
             <td className="p-3">
-              {coverage.daysLeft === null ? item.dailyUse === 0 ? "No recent usage" : item.available === null ? "Unavailable" : "Needs more history"
-                : <><strong>{daysLabel(coverage.daysLeft)}</strong><small className="block text-muted-foreground">{rounded.format(item.dailyUse ?? 0)} {formatUnitLabel(item.unit, item.dailyUse ?? 0)}/day{forecastBasis(item)}</small></>}
+              {coverage.daysLeft === null ? coverage.rate === 0 ? "No recent usage" : item.available === null ? "Unavailable" : "Needs more history"
+                : <><strong>{daysLabel(coverage.daysLeft)}</strong><small className="block text-muted-foreground">{rounded.format(coverage.rate ?? 0)} {formatUnitLabel(coverage.unit, coverage.rate ?? 0)}/day{coverage.unit === item.unit && forecastBasis(item)}</small></>}
               {coverage.daysLeft === null && item.dailyUse === null && item.available !== null && !item.mixed
                 && <small className="block text-muted-foreground">{historyProgress(item, data.source)}</small>}
             </td>

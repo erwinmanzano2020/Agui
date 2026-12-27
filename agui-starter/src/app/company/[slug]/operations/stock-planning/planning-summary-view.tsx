@@ -27,10 +27,10 @@ export function PlanningSummary({ slug, today, products, catalog, groups, visibl
   const catalogById = new Map(catalog.map((item) => [item.id, item]));
   const groupById = new Map(groups.map((group) => [group.id, group]));
   const categories = [...new Set(catalog.map(({ category }) => category).filter(Boolean))].sort();
-  const members = products.map((item) => ({ item, catalog: catalogById.get(item.id) }));
-  const tree = catalogHierarchy(members, ({ item, catalog }) => catalog ?? { id: item.id, name: item.name, section: item.name }, layout)
-    .filter(({ key, members }) => (!category || members.some(({ catalog }) => catalog?.category === category))
-      && (key === initialGroup || members.some(({ item }) => visibleIds.has(item.id))));
+  const members = products.filter((item) => visibleIds.has(item.id))
+    .map((item) => ({ item, catalog: catalogById.get(item.id) }))
+    .filter(({ catalog }) => !category || catalog?.category === category);
+  const tree = catalogHierarchy(members, ({ item, catalog }) => catalog ?? { id: item.id, name: item.name, section: item.name }, layout);
 
   function row(node: InventoryNode<Member>, group?: PlanningGroup, isGroup = false): InventoryTableRow {
     const children = node.children.map((child) => row(child, group));

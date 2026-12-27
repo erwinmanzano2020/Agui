@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { OperationsMovementLine } from "@/lib/db.types";
-import { matchesInventory } from "../../inventory-summary";
 import { catalogHierarchy, type InventoryNode } from "../../catalog-hierarchy";
 import { InventoryTreeRows, type InventoryTableRow } from "../../inventory-tree-rows";
 import { InventoryToolbar, inventoryWorkspaceData } from "../../inventory-workspace";
@@ -11,7 +10,7 @@ import { DualLabel } from "../../dual-label";
 import { ReprintDispatch } from "../../reprint-dispatch";
 import { stationControl, stationPrimary, stationSecondary } from "../../station-controls";
 import { movementPeriods } from "../movement-periods";
-import { recordsInPeriod } from "../movement-summary";
+import { matchingMovements, recordsInPeriod } from "../movement-summary";
 
 export const dynamic = "force-dynamic";
 
@@ -59,8 +58,7 @@ export default async function MovementSummaryPage({ params, searchParams }: {
     brand: item.brand, form: item.form, pack_size: item.packSize, pack_unit: item.packUnit, pack_format: item.packFormat,
     card_by: item.groupId ? byGroup.get(item.groupId) : undefined,
   };
-  const rows = catalogHierarchy(records, product, layout.data ?? undefined)
-    .filter((row) => row.members.some(({ item }) => matchesInventory(item, q, category)));
+  const rows = catalogHierarchy(matchingMovements(records, q, category), product, layout.data ?? undefined);
   const period = windows.find((entry) => entry.id === scalar(raw.period));
   let selected: InventoryNode<OperationsMovementLine> | undefined;
   let initiallyOpen: string[] = [];

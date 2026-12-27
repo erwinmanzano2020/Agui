@@ -312,3 +312,5 @@ The owner approved reconciliation against production release #544. The release k
 - Before enabling tracking, the previous app can be restored while leaving the additive schema in place. After activation, keep weight-aware posting available, pause affected writes if necessary and roll forward. Never remove recorded weights to recover the UI.
 
 Database verification on 2026-12-27 matched all 198 Operations functions against the rehearsal, including 177 pre-existing signatures. The hosted migration is 20261227054503_operations_inventory_release_two. Both new internal tables use row-level security and deny direct client access. No VVS weight mode was enabled automatically. Five rollback-only database checks, 24 focused tests and the PR preflight passed before the migration.
+
+Release review aligned Planning, Overview and launcher alerts with the product-level weight basis and lead time. Supply units remain in their original form. Unmeasured incoming boxes are never credited as verified kg. Search and category filters now narrow records before forming groups, comparison totals and drilldowns. The focused suite passed 26 tests, including both review scenarios.

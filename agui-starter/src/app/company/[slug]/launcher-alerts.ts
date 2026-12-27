@@ -10,11 +10,11 @@ export type LauncherAlert = {
   label: string;
 };
 
-export function planningAlertCounts(data: Pick<StockPlanning, "today" | "products">) {
+export function planningAlertCounts(data: Pick<StockPlanning, "today" | "products">, calculate = projectCoverage) {
   let urgent = 0;
   let pending = 0;
   for (const item of data.products) {
-    const coverage = projectCoverage(item, data.today);
+    const coverage = calculate(item, data.today);
     if (!coverage.attention) continue;
     if (!item.mixed && (coverage.outOfStock || (coverage.shortage !== null && coverage.shortage < 1))) urgent++;
     else pending++;

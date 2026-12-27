@@ -1,7 +1,7 @@
 import type { PlanningGroup, PlanningProduct, PlanningWeights } from "@/lib/db.types";
 import type { PickerProduct } from "../types";
 import { formatUnitLabel } from "../quantity-format";
-import { addPlanningDays } from "./forecast";
+import { addPlanningDays, projectCoverage } from "./forecast";
 
 export type Member = { item: PlanningProduct; catalog?: PickerProduct };
 
@@ -57,4 +57,23 @@ export function summarizePlanning(members: Member[], group: PlanningGroup | unde
   const position = Math.max(0, available ?? 0) + incoming;
   const suggested = !unknownSupply && minimum !== null && maximum !== null && position < minimum ? round(maximum - position) : 0;
   return { countFallback, unit, compatible, pooled, available, rate, days, minimum, maximum, suggested, unknownSupply, useKg, mixedLead: leads.size > 1 };
+}
+
+// Share one product-level projection across the launcher, Overview and planning filter.
+export function planningCoverage(catalog: PickerProduct[], groups: PlanningGroup[],
+  weights: PlanningWeights, lead: Record<string, number>) {
+  const byId = new Map(catalog.map((product) => [product.id, product]));
+  const byGroup = new Map(groups.map((group) => [group.id, group]));
+  return (item: PlanningProduct, today: string) => {
+    const product = byId.get(item.id);
+    const group = product?.group_id ? byGroup.get(product.group_id) : undefined;
+    const target = summarizePlanning([{ item, catalog: product }], group, today, weights, false, lead);
+    const leadDays = lead[item.id] ?? group?.restockDays;
+    const supplyFactor = !target.useKg ? 1 : weights[item.id] ? weights[item.id].fixedKg : kilograms(item.unit);
+    const coverage = projectCoverage(item, today, {
+      days: target.days, rate: target.rate, supplyFactor,
+      targetDays: leadDays ? leadDays + (group?.bufferDays ?? 0) : 0,
+    });
+    return { ...coverage, rate: target.rate, unit: target.unit };
+  };
 }

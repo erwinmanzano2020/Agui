@@ -4,8 +4,10 @@ import type { OperationsMovementLine, PlanningGroup, PlanningProduct } from "@/l
 import type { PickerProduct } from "./types";
 import { catalogHierarchy } from "./catalog-hierarchy";
 import { movementPeriods } from "./inventory/movement-periods";
-import { movementAmounts, recordsInPeriod } from "./inventory/movement-summary";
-import { summarizePlanning } from "./stock-planning/planning-summary";
+import { matchingMovements, movementAmounts, recordsInPeriod } from "./inventory/movement-summary";
+import { planningAlertCounts } from "../launcher-alerts";
+import { summarizeStockAttention } from "./stock-planning/forecast";
+import { planningCoverage, summarizePlanning } from "./stock-planning/planning-summary";
 
 const a = { id: "aurora", name: "Hamleg Aurora Buo", groupId: "hamleg", group: "Hamleg",
   category: "Pork", brand: "Aurora", line: null, form: "Buo", packSize: 15, packUnit: "kg", packFormat: "Box" };
@@ -91,4 +93,41 @@ test("group Days Left and restock targets require compatible substitutes and com
   assert.equal(incomplete.available,null);
   const different = summarizePlanning([member(a,5,2),member({...b,packSize:20},3,1)], group, today);
   assert.equal(different.available,null);
+});
+
+test("Hamleg search narrows the hierarchy, comparisons and record drilldown before summing", () => {
+  const movement = (item: OperationsMovementLine["item"], quantity: number, at: string): OperationsMovementLine => ({
+    reference: item.id, label: "Sent", context: null, weightG: null, at, quantity, item, unit: "Box",
+  });
+  const day = "2026-12-21T01:00:00Z", prior = "2026-12-20T01:00:00Z";
+  const results = matchingMovements([movement(a, 100, day), movement(b, 2, day), movement(b, 1, prior)], "ajc", "Pork");
+  const [group] = catalogHierarchy(results, ({ item }) => ({ ...item, section: "Hamleg", group_id: "hamleg" }));
+  const windows = movementPeriods(new Date("2026-12-21T02:00:00Z"), {}).windows;
+  const today = recordsInPeriod(group.members, windows.find((w) => w.id === "today")!);
+  const yesterday = recordsInPeriod(group.members, windows.find((w) => w.id === "yesterday")!);
+  assert.deepEqual(today.map((line) => line.item.id), ["ajc"]);
+  assert.equal(movementAmounts(today)[0].amount, 2);
+  assert.equal(movementAmounts(today, yesterday)[0].amount, 1);
+  assert.equal(matchingMovements(results, "", "Eggs").length, 0);
+});
+
+test("planning, Overview and launcher use verified kg and the chosen product basis", () => {
+  const item: PlanningProduct = { id: a.id, name: a.name, sku: null, available: 10, dailyUse: 1, usageDays: 14,
+    unit: "Box", mixed: false, supply: [] };
+  const today = "2026-12-21";
+  const catalog = [{ id: a.id, name: a.name, group_id: "hamleg", unit: "Box", units: [] }] as unknown as PickerProduct[];
+  const group: PlanningGroup = { id: "hamleg", name: "Hamleg", category: "Pork", substitutes: false,
+    breakdown: "form", restockDays: 7, bufferDays: 0 };
+  const weights = { aurora: { fixedKg: null, availableKg: 100, dailyKg: 20 } };
+  const calc = planningCoverage(catalog, [group], weights, {});
+  assert.equal(calc(item, today).daysLeft, 5);
+  assert.equal(calc(item, today).attention, true);
+  assert.equal(summarizeStockAttention([item], today, calc).total, 1);
+  assert.deepEqual(planningAlertCounts({ products: [item], today }, calc), { pending: 1, urgent: 0 });
+  assert.equal(planningCoverage(catalog, [{ ...group, basis: "count" }], weights, {})(item, today).attention, false);
+  assert.equal(planningCoverage(catalog, [group], { aurora: { ...weights.aurora, availableKg: null } }, {})(item, today).daysLeft, 10);
+  assert.equal(planningCoverage(catalog, [group], {}, { aurora: 12 })(item, today).attention, true);
+  const incoming = { ...item, supply: [{ matchesUnit: true, day: today, quantity: 2 }] } as PlanningProduct;
+  assert.equal(calc(incoming, today).attention, true);
+  assert.equal(planningCoverage(catalog, [group], { aurora: { ...weights.aurora, fixedKg: 20 } }, {})(incoming, today).attention, false);
 });

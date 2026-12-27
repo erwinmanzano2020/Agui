@@ -1,5 +1,6 @@
 import "server-only";
 
+import { loadAttentionRules } from "./operations/stock-planning/attention.server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { planningAlertCounts, type LauncherAlert } from "./launcher-alerts";
 
@@ -10,11 +11,13 @@ export async function loadLauncherInventory(houseId: string, root: string) {
     return { canManage: false, alerts: [], unavailable: Boolean(workspace.error && workspace.error.code !== "42501") };
   }
 
+  const rules = loadAttentionRules(supabase, houseId);
   const result = await Promise.all(workspace.data.branches.map(async (branch) => {
     const scope = { p_house: houseId, p_branch: branch.id };
-    const [counts, planning] = await Promise.all([
+    const [counts, planning, calculate] = await Promise.all([
       supabase.rpc("operations_physical_count_workspace", scope),
       supabase.rpc("operations_stock_planning", scope),
+      rules.then((load) => load?.(branch.id)),
     ]);
     const alerts: LauncherAlert[] = [];
     const pendingCounts = counts.data?.canManage ? counts.data.pending.length : 0;
@@ -24,8 +27,8 @@ export async function loadLauncherInventory(houseId: string, root: string) {
       label: pendingCounts === 1 ? "physical count for review" : "physical counts for review",
     });
 
-    if (planning.data) {
-      const { urgent, pending } = planningAlertCounts(planning.data);
+    if (planning.data && calculate) {
+      const { urgent, pending } = planningAlertCounts(planning.data, calculate);
       const href = `${root}/stock-planning?branch=${branch.id}&filter=attention`;
       if (urgent > 0) alerts.push({
         app: "planning", level: "urgent", count: urgent, branch: branch.name, href,
@@ -36,7 +39,7 @@ export async function loadLauncherInventory(houseId: string, root: string) {
         label: pending === 1 ? "product to check in Planning" : "products to check in Planning",
       });
     }
-    return { alerts, unavailable: Boolean(counts.error || planning.error) };
+    return { alerts, unavailable: Boolean(counts.error || planning.error || !calculate) };
   }));
 
   return {
