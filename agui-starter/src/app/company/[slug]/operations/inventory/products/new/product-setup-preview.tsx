@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import type { PickerLayout } from "@/lib/operations-picker-layout.types";
+import type { PickerLayout, PickerTileAppearance } from "@/lib/operations-picker-layout.types";
 import type { PickerProduct } from "../../../types";
 import { pickerVariantLabel } from "../../../catalog-guide";
 import { groupOptions } from "../../../picker-display";
-import { pickerLayoutAppearance, pickerLayoutCardKey, pickerLayoutCardName } from "../../../picker-layout";
+import { pickerLayoutAppearance, pickerLayoutCardKey, pickerLayoutCardName, productPickerCard } from "../../../picker-layout";
 import { PickerTileDetails } from "../../../picker-tile-details";
 import { formatStockQuantity } from "../../../quantity-format";
 import styles from "../../../station-frame.module.css";
@@ -13,13 +13,6 @@ import styles from "../../../station-frame.module.css";
 type Props = { draft: PickerProduct; products: PickerProduct[]; layout: PickerLayout; groupColor?: string };
 const surface = "min-w-0 space-y-3 rounded-xl border border-border bg-card p-3 sm:p-4 lg:sticky lg:top-16";
 const selected = "rounded-md border border-[var(--hq-soft-border)] bg-[var(--hq-soft)] px-2 py-1 font-medium";
-
-function cardInfo(options: PickerProduct[], layout: PickerLayout, groupColor?: string) {
-  const key = pickerLayoutCardKey(options);
-  const groupId = options[0].group_id ?? "";
-  const override = layout.groups[groupId]?.cards.find((card) => card.key === key)?.appearance;
-  return { key, name: pickerLayoutCardName(options), appearance: pickerLayoutAppearance(options[0].section, options, override, groupColor), override };
-}
 
 export function BelongsPreview({ draft, products }: Props) {
   const cards = groupOptions(products);
@@ -60,10 +53,12 @@ export function IdentityPreview({ draft, products }: Props) {
   </aside>;
 }
 
-export function AppearancePreview({ draft, products, layout, groupColor }: Props) {
+export function AppearancePreview({ draft, products, layout, groupColor, pendingAppearance }: Props & { pendingAppearance?: PickerTileAppearance }) {
   const [state, setState] = useState<"Available" | "In draft" | "Out of stock">("Available");
-  const options = groupOptions(products).find((card) => card.some((item) => item.id === draft.id)) ?? [draft];
-  const { name, appearance, override } = cardInfo(options, layout, groupColor);
+  const card = productPickerCard(draft, products, layout, groupColor);
+  const { options } = card;
+  const name = pickerLayoutCardName(options);
+  const appearance = pendingAppearance ? pickerLayoutAppearance(draft.section, options, pendingAppearance, groupColor) : card.appearance;
   const unavailable = state === "Out of stock";
   return <aside aria-label="Picker appearance preview" className={surface}>
     <h2 className="font-semibold">Picker appearance preview</h2>
@@ -78,6 +73,6 @@ export function AppearancePreview({ draft, products, layout, groupColor }: Props
         status={unavailable ? state : options.length > 1 ? options.length + " choices available" : formatStockQuantity(draft, 8, draft.unit) + " available"}
         draft={state === "In draft" ? formatStockQuantity(draft, 1, draft.unit) : undefined} />
     </div>
-    {options.length > 1 && <p className="text-sm">Shared tile · {override ? "Saved card appearance" : groupColor ? "Product group color" : "Default color"}</p>}
+    {options.length > 1 && <p className="text-sm">Shared tile · {options.length} choices</p>}
   </aside>;
 }

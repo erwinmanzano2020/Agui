@@ -1,6 +1,8 @@
 import type { PickerTileAppearance } from "@/lib/operations-picker-layout.types";
 import { pickerCardLabel } from "./catalog-guide";
 import { defaultPickerTileLabel } from "./picker-appearance";
+import { groupOptions } from "./picker-display";
+import type { PickerLayout } from "@/lib/operations-picker-layout.types";
 import type { PickerProduct } from "./types";
 
 export function pickerLayoutGroupKey(key: string, product: PickerProduct) {
@@ -28,4 +30,13 @@ export function pickerLayoutAppearance(title: string, options: PickerProduct[], 
   if (!override) return { label: commonLabel, color: options.length > 1 && item.group_id ? groupColor ?? "" : commonColor };
   const automatic = options.every((product) => defaultLabel(product) === defaultLabel(item)) ? defaultLabel(item) : "";
   return { label: override.label || automatic, color: override.color };
+}
+
+export function productPickerCard(draft: PickerProduct, products: PickerProduct[], layout: PickerLayout, groupColor?: string) {
+  const options = groupOptions(products).find((card) => card.some((item) => item.id === draft.id)) ?? [draft];
+  const key = pickerLayoutCardKey(options);
+  const savedLayout = layout.groups[draft.group_id ?? ""];
+  const override = savedLayout?.cards.find((card) => card.key === key)?.appearance;
+  return { options, key, override, revision: savedLayout?.revision ?? 0,
+    appearance: pickerLayoutAppearance(draft.section, options, override, groupColor) };
 }

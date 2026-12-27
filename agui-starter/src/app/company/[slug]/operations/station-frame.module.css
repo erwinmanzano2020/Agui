@@ -514,7 +514,7 @@ button.sheetCell:active:not(:disabled) {
 }
 
 .reviewContents {
-  width: min(100%, 48rem);
+  width: min(calc(100% - 2 * var(--home-gutter)), 48rem);
   max-height: 100%;
   align-self: start;
   justify-self: center;

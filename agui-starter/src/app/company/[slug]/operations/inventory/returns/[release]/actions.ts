@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { loadBusinessBySlug } from "@/lib/workspaces/server";
+import { parseNetKg } from "../../../quantity-format";
 
 type State = { error?: string };
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -14,19 +15,25 @@ export async function recordReturn(slug: string, release: string, request: strin
   if (!reason || reason.length > 240) return { error: "Enter the reason for the return." };
   if (form.get("received") !== "yes") return { error: "Confirm the stock has already arrived." };
 
-  const amounts = new Map<string, { product: string; restocked: string; held: string }>();
+  const amounts = new Map<string, { product: string; restocked: string; held: string; restocked_weight_g?: number; held_weight_g?: number }>();
   let invalidQuantity = false;
   form.forEach((value, field) => {
-    const match = /^(restocked|held):(.+)$/.exec(field);
+    const match = /^(restocked|held|restocked_weight_g|held_weight_g):(.+)$/.exec(field);
     if (!match || typeof value !== "string" || !value.trim()) return;
     const [, kind, product] = match;
-    if (!uuid.test(product) || !/^\d{1,7}(?:\.\d{1,3})?$/.test(value.trim())) {
+    if (!uuid.test(product)) {
       invalidQuantity = true;
       return;
     }
     const line = amounts.get(product) ?? { product, restocked: "0", held: "0" };
-    if (kind === "restocked") line.restocked = value.trim();
-    else line.held = value.trim();
+    if (kind === "restocked" || kind === "held") {
+      if (!/^\d{1,7}(?:\.\d{1,3})?$/.test(value.trim())) { invalidQuantity = true; return; }
+      line[kind] = value.trim();
+    } else if (kind === "restocked_weight_g" || kind === "held_weight_g") {
+      const grams = parseNetKg(value);
+      if (grams == null || grams <= 0) { invalidQuantity = true; return; }
+      line[kind] = grams;
+    }
     amounts.set(product, line);
   });
   if (invalidQuantity) return { error: "Check the quantities. Use up to three decimal places." };

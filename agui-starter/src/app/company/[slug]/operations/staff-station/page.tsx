@@ -3,6 +3,7 @@ import { emptyPickerLayout } from "@/lib/operations-picker-layout.types";
 import { notFound } from "next/navigation";
 import { requireAuth } from "@/lib/auth/require-auth";
 import { loadBusinessBySlug } from "@/lib/workspaces/server";
+import type { PickerProduct } from "../types";
 import ReceiveStockForm from "./receive-stock-form";
 import styles from "../station-frame.module.css";
 
@@ -14,14 +15,17 @@ export default async function StaffStation({ params }: { params: Promise<{ slug:
   const { supabase } = await requireAuth(`${root}/staff-station`);
   const house = await loadBusinessBySlug(slug);
   if (!house) notFound();
-  const [{ data, error }, layoutResult] = await Promise.all([
+  const [{ data, error }, layoutResult, weights] = await Promise.all([
     supabase.rpc("operations_get_picker", { p_house: house.id }),
     supabase.rpc("operations_get_picker_layout", { p_house: house.id }),
+    supabase.rpc("operations_box_weight_catalog", { p_house: house.id }),
   ]);
   if (layoutResult.error && layoutResult.error.code !== "PGRST202") notFound();
   const layout = layoutResult.data ?? emptyPickerLayout;
   if (error?.code === "42501") notFound();
   if (error || !data) throw new Error("Could not load Staff Station.");
+  if (weights.error) throw new Error("Could not load box weight settings.");
+  const products = data.products.map((product: PickerProduct) => ({ ...product, boxWeight: weights.data?.[product.id] }));
   const supplierResult = data.branches.length
     ? await supabase.rpc("operations_delivery_suppliers", { p_house: house.id })
     : null;
@@ -43,7 +47,7 @@ export default async function StaffStation({ params }: { params: Promise<{ slug:
       ) : data.products.length === 0 && !data.can_manage ? (
         <p>Ask your workspace owner to add a product to inventory before receiving stock.</p>
       ) : (
-        <ReceiveStockForm branches={data.branches} products={data.products} slug={slug} canManage={data.can_manage} suppliers={suppliers} layout={layout} />
+        <ReceiveStockForm branches={data.branches} products={products} slug={slug} canManage={data.can_manage} suppliers={suppliers} layout={layout} />
       )}
     </main>
   );

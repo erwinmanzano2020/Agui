@@ -127,16 +127,20 @@ export async function savePlanningInput(slug: string, branch: string, product: s
 
 export async function savePlanningGroup(slug: string, group: string, _state: State, form: FormData): Promise<State> {
   const breakdown = String(form.get("breakdown"));
+  const basis = String(form.get("basis"));
+  const substitution = String(form.get("substitution"));
   const lead = String(form.get("restockDays") ?? "");
   const buffer = String(form.get("bufferDays") ?? "");
   if (!uuid.test(group) || !["brand", "form", "variant"].includes(breakdown)
+    || !["auto", "count", "kg"].includes(basis) || !["item", "card", "group"].includes(substitution)
     || (lead && (!/^\d+$/.test(lead) || Number(lead) < 1 || Number(lead) > 90))
     || !/^\d+$/.test(buffer) || Number(buffer) > 30) return { error: "Check the stock summary settings." };
   const house = await loadBusinessBySlug(slug);
   if (!house) return { error: "Workspace unavailable." };
   const client = await createServerSupabaseClient();
-  const { error } = await client.rpc("operations_save_planning_group", {
-    p_house: house.id, p_group: group, p_breakdown: breakdown, p_substitutes: form.get("substitutes") === "on",
+  const { error } = await client.rpc("operations_save_inventory_planning_group", {
+    p_house: house.id, p_group: group, p_breakdown: breakdown, p_basis: basis,
+    p_substitutes: substitution === "group", p_card_substitutes: substitution === "card",
     p_restock_days: lead ? Number(lead) : null, p_buffer_days: Number(buffer),
   });
   if (error) return { error: "Could not save this product group." };

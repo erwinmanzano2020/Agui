@@ -6,6 +6,7 @@ import type { SavedReleaseReceipt } from "@/lib/db.types";
 import { loadSavedReleaseReceipt } from "./hq-station/send/actions";
 import { StationDialog, stationSecondary } from "./station-dialog";
 import { StationReceipt } from "./station-summary";
+import { formatNetKg } from "./quantity-format";
 
 export function ReprintDispatch({ slug, releaseId }: { slug: string; releaseId?: string }) {
   const [open, setOpen] = useState(false);
@@ -76,16 +77,20 @@ function SavedReceiptLines({ lines }: { lines: SavedReleaseReceipt["lines"] }) {
         <th scope="col" className="w-[23%] py-1 pr-2">UOM</th>
         <th scope="col" className="py-1">Item Description</th>
       </tr></thead>
-      {lines.map(({ name, display }, lineIndex) => {
+      {lines.map(({ name, display, net_weight_g }, lineIndex) => {
         // The ledger keeps the original unit labels and entered quantities as display text.
-        const entries = display.split(/ \+ (?=\d)/);
+        const counts = net_weight_g == null ? display : display.replace(/ · \d+(?:\.\d+)? kg$/, "");
+        const entries = counts.split(/ \+ (?=\d)/);
         return <tbody key={lineIndex} className="border-b border-border align-top">
           {entries.map((entry, index) => {
             const [, quantity, unit] = entry.match(/^(\d+(?:\.\d+)?)\s+(.+)$/) ?? [];
             return <tr key={index}>
               <td className="py-1 pr-2 text-right font-semibold tabular-nums">{quantity ?? ""}</td>
               <td className="py-1 pr-2 [overflow-wrap:anywhere]">{unit ?? entry}</td>
-              {index === 0 && <td rowSpan={entries.length} className="py-1 [overflow-wrap:anywhere]">{name}</td>}
+              {index === 0 && <td rowSpan={entries.length} className="py-1 [overflow-wrap:anywhere]">
+                {name}
+                {net_weight_g != null && <span className="block">{formatNetKg(net_weight_g)} net</span>}
+              </td>}
             </tr>;
           })}
         </tbody>;

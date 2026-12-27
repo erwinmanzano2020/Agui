@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import { stationPrimary, stationSecondary } from "./station-controls";
 import { productUnits, showQuantities, StockProductLabel, type StockLine } from "./station-quantity";
-import { quantityParts } from "./quantity-format";
+import { countingTotal, netWeightLabel, quantityParts } from "./quantity-format";
 import styles from "./station-frame.module.css";
 
 export function StationReviewLines({ lines, emphasizeVariant = false, columns = false }: {
@@ -16,14 +16,19 @@ export function StationReviewLines({ lines, emphasizeVariant = false, columns = 
       <span>Item</span><span className="text-right">Quantity</span>
     </div>}
     <ul className="divide-y divide-border">
-      {lines.map((line) => <li key={line.product.id} className={
-        (columns ? styles.reviewColumns : "flex items-start justify-between gap-3") + " py-3"
-      }>
-        <StockProductLabel product={line.product} emphasizeVariant={emphasizeVariant} compactReceipt={columns} />
-        {columns ? <strong className="grid gap-1 break-words text-right text-lg tabular-nums">
-          {quantityParts(line).map((part, index) => <span key={index}>{part}</span>)}
-        </strong> : <strong className="max-w-[48%] shrink-0 text-right text-lg tabular-nums">{showQuantities(line)}</strong>}
-      </li>)}
+      {lines.map((line) => {
+        const weight = columns ? netWeightLabel(line) : null;
+        return <li key={line.product.id} className={
+          (columns ? styles.reviewColumns : "flex items-start justify-between gap-3") + " py-3"
+        }>
+          <StockProductLabel product={line.product} emphasizeVariant={emphasizeVariant} compactReceipt={columns} />
+          {columns ? <strong className="grid gap-1 break-words text-right text-lg tabular-nums">
+            {quantityParts(line).map((part, index) => <span key={index}>{part}</span>)}
+            {line.unweighedBoxes !== undefined && <small>From unweighed stock · {line.unweighedBoxes}</small>}
+            {weight ? <span>{weight} net</span> : countingTotal(line) && <span>{countingTotal(line)} total</span>}
+          </strong> : <strong className="max-w-[48%] shrink-0 text-right text-lg tabular-nums">{showQuantities(line)}</strong>}
+        </li>;
+      })}
     </ul>
   </>;
 }
@@ -38,7 +43,9 @@ export function StationReleaseLines({ lines }: { lines: StockLine[] }) {
           <th scope="col" className="py-1">Item Description</th>
         </tr>
       </thead>
-      {lines.map(({ product, entries }) => {
+      {lines.map((line) => {
+        const { product, entries } = line;
+        const weight = netWeightLabel(line);
         const units = productUnits(product).filter((unit) => entries[unit.code]);
         return <tbody key={product.id} className="border-b border-border align-top">
           {units.map((unit, index) => <tr key={unit.code}>
@@ -46,6 +53,7 @@ export function StationReleaseLines({ lines }: { lines: StockLine[] }) {
             <td className="py-1 pr-2 [overflow-wrap:anywhere]">{unit.label}</td>
             {index === 0 && <td rowSpan={units.length} className="py-1 [overflow-wrap:anywhere]">
               <StockProductLabel product={product} compactReceipt />
+              {weight ? <span className="block">{weight} net</span> : countingTotal(line) && <span className="block">{countingTotal(line)} total</span>}
             </td>}
           </tr>)}
         </tbody>;

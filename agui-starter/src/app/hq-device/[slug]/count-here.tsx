@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { StationDialog, stationPrimary, stationSecondary } from "@/app/company/[slug]/operations/station-dialog";
-import { showQuantities, StationQuantity, type StockLine } from "@/app/company/[slug]/operations/station-quantity";
+import { StationQuantity, type StockLine } from "@/app/company/[slug]/operations/station-quantity";
+import { formatNetKg, quantityParts } from "@/app/company/[slug]/operations/quantity-format";
 import type { PickerProduct } from "@/app/company/[slug]/operations/types";
 import type { PairedCountItem } from "@/lib/db.types";
 import { loadDeviceCount, submitDeviceCount } from "./actions";
@@ -60,7 +61,8 @@ function CountDraft({ product, config, branch, slug, close }: {
     }));
     try {
       const result = await submitDeviceCount(slug, employee, pin, {
-        p_count: request, p_product: product.id, p_unit: config.unit, p_expected: config.expected, p_entries: entries,
+        p_count: request, p_product: product.id, p_unit: config.unit, p_expected: config.expected,
+        p_entries: { ...entries, ...(draft.countedWeightG === undefined ? {} : { net_weight_g: draft.countedWeightG }) },
       });
       if ("saved" in result) setStep("saved");
       else setError(result.error);
@@ -89,7 +91,8 @@ function CountDraft({ product, config, branch, slug, close }: {
     <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       <div className="rounded-xl border border-border bg-muted p-3">
         <p>Counted on hand</p>
-        <p className="text-xl font-semibold">{draft && showQuantities(draft)}</p>
+        <p className="text-xl font-semibold">{draft && quantityParts(draft).join(" + ")}
+          {draft?.countedWeightG !== undefined && ` · ${formatNetKg(draft.countedWeightG)} net`}</p>
       </div>
       <OperatorFields people={config.people} employee={employee} setEmployee={setEmployee}
         label="Who counted the stock?" pin={pin} setPin={setPin} pending={pending} />

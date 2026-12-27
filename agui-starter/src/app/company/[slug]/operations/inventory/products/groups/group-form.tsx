@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { CatalogChoice } from "@/lib/db.types";
 import type { PickerLayout } from "@/lib/operations-picker-layout.types";
 import { cardModes } from "../../../catalog-guide";
+import { catalogHierarchy } from "../../../catalog-hierarchy";
 import { pickerTileColors } from "../../../picker-appearance";
 import { groupOptions } from "../../../picker-display";
 import { pickerLayoutCardKey } from "../../../picker-layout";
@@ -32,6 +34,7 @@ export function CatalogGroupForm({ slug, root, group, options, products, layout 
   const categories = choicesFor([...added, ...options], "category", draft.department, draft.category);
   const groupKey = group?.id ?? "";
   const choices = groupOptions(products.map((item) => catalogPickerProduct(item, group ?? draft)));
+  const hierarchy = catalogHierarchy(products.map((item) => catalogPickerProduct(item, draft)), (item) => item, layout)[0];
   const saved = layout.groups[groupKey];
   const order = new Map(saved?.cards.map((entry, index) => [entry.key, index]));
   choices.sort((a, b) => (order.get(pickerLayoutCardKey(a)) ?? Number.MAX_SAFE_INTEGER)
@@ -68,11 +71,14 @@ export function CatalogGroupForm({ slug, root, group, options, products, layout 
       <InlineCatalogOption slug={slug} kind="category" title="category" parent={draft.department} onSave={(option) => {
         setAdded([...added, option]); setDraft({ ...draft, category: option.label });
       }} />
-      <label className="block font-medium">Group the stock picker by
+      <label className="block font-medium">Show choices by
         <select className={stationControl} value={draft.card_by} onChange={(event) => setDraft({ ...draft, card_by: event.target.value as CardMode })}>
           {cardModes.map(({ value, label }) => <option value={value} key={value}>{label}</option>)}
         </select>
       </label>
+      {hierarchy && <p className="text-sm text-muted-foreground">
+        Inventory preview · {draft.name} → {hierarchy.children.map(({ label }) => label).join(" · ")}
+      </p>}
       <label className="block font-medium">Shared tile default color
         <select className={stationControl} value={draft.tile_color} onChange={(event) => setDraft({ ...draft, tile_color: event.target.value })}>
           {pickerTileColors.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
@@ -86,7 +92,8 @@ export function CatalogGroupForm({ slug, root, group, options, products, layout 
       <button className={stationPrimary} disabled={pending}>{pending ? "Saving…" : "Save product group"}</button>
     </form>
     {group && choices.length > 0 && <div className="mt-4 space-y-2 border-t border-border pt-3">
-      <p>Card settings are shared with Receive and Send.</p>
+      <p>These choices are shared by Receive, Send, Stock &amp; Planning, and Movements.</p>
+      <Link className={stationSecondary} href={`/company/${slug}/operations/stock-planning?group=${group.id}`}>Planning settings</Link>
       <button type="button" className={stationSecondary} onClick={() => setEditing(true)}>Edit picker cards</button>
       {editing && <PickerLayoutEditor workspace={slug} groups={[{
         key: group.id, title: group.name, choices, saved, color: group.tile_color ?? undefined,

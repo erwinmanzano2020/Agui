@@ -300,3 +300,13 @@ The paired touchscreen home and pickers use the green header. At 1920 × 1080 th
 - Compare role and branch access with #542. Check the launcher, alert links, Overview, count review, movement filters, and both ICC pickers. Confirm no stock write is needed to inspect the UI.
 - The new summary reads use existing House and authorized branch parameters. No new policies, identities, permissions, database changes, device pairing changes or posting contracts. The Inbox parameter annotation changes only the route type.
 - Verify the hosted head, diff, checks and preview before merging. Confirm the production alias serves that release. For rollback, restore the previous production deployment. No database rollback is needed.
+
+## Inventory Release 2 · 2026-12-27
+
+The owner approved reconciliation against production release #544. The release keeps the existing launcher, catalog and branch gates, dispatch checker and processing guards. It combines the local Inventory migrations into one transaction after catalog setup, avoiding a version collision with the published processing guards. Keep the separate development Webpack work outside this production change.
+
+- Managers use Products → Set up box weights to review compatible whole boxes. Fixed settings calculate current stock from confirmed grams per box. Variable settings keep opening quantities unweighed until identified, counted or depleted. No live product is opted in by this migration. Conversions for cases, trays and pieces come from each product's configured units.
+- Staff record individual variable weights when receiving and sending. Review partial returns, count corrections and saved reprints against the recorded movement. Missing historical weights remain unknown. Historical records keep their original quantities.
+- Use branch-scoped Stock & Planning and Movements for summary, expandable choices, comparison and record detail. The stock balance and held processing inventory remain accessible in Movement records.
+- Deployment order is additive database migration, schema and permission verification, then application promotion. Verify Overview, Products, box setup, Movements, Stock & Planning and paired-device access. Use rollback-only test fixtures outside production. Physical printer and staff acceptance are separate checks.
+- Before enabling tracking, the previous app can be restored while leaving the additive schema in place. After activation, keep weight-aware posting available, pause affected writes if necessary and roll forward. Never remove recorded weights to recover the UI.

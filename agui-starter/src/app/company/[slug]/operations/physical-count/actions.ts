@@ -39,7 +39,7 @@ export async function reviewPhysicalCount(slug: string, id: string, _state: Resu
   const { error } = await client.rpc("operations_review_physical_count", {
     p_house: house.id, p_count: id, p_approve: decision === "approve", p_reason: reason,
   });
-  if (error?.code === "OPC01") return { message: "Stock or units changed. Reject this count and submit a new one." };
+  if (error?.code === "OPC01") return { message: "Stock, units, or weight changed. Reject this count and submit a new one." };
   if (error) return { message: countError(error.code, "Couldn’t review the count. Refresh the page and try again.") };
   const root = `/company/${slug}/operations`;
   revalidatePath(`${root}/physical-count`);

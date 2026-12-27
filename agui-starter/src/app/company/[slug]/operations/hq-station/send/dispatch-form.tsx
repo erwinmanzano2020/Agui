@@ -8,6 +8,7 @@ import { ProductPicker } from "../../product-picker";
 import { StationFrame } from "../../station-frame";
 import styles from "../../station-frame.module.css";
 import { StationDialog, stationControl, stationPrimary, stationSecondary } from "../../station-dialog";
+import { postingStockLine } from "../../quantity-format";
 import { SelectedStock, StationQuantity, type StockLine } from "../../station-quantity";
 import { StationReceipt, StationReleaseLines, StationReviewLines } from "../../station-summary";
 import type { HQDispatch, PickerProduct } from "../../types";
@@ -20,7 +21,8 @@ const panel = "min-w-0 space-y-4 rounded-xl border border-border bg-card p-5 sha
 const dispatchChoice = stationSecondary + " hq-choice relative min-h-16 min-w-0 wrap-anywhere px-7 text-lg font-semibold";
 const blankHandoff = { mode: "" as "" | HQHandoff["handoff_mode"], name: "", staffId: "" };
 
-export function DispatchForm({ slug, data, startInHistory, device, layout }: {
+export function DispatchForm({ slug, data, startInHistory, device, layout, progress }: {
+  progress?: Record<string, import("@/lib/db.types").PlanningWeights | null>;
   slug: string; data: HQDispatch; startInHistory: boolean;
   layout?: PickerLayout;
   device?: { home: string; dispatchers: { id: string; name: string }[]; onHome: () => void };
@@ -147,7 +149,7 @@ export function DispatchForm({ slug, data, startInHistory, device, layout }: {
     }
     const request: ReleaseRequest = submitted ?? {
       id: requestId, branch, destination,
-      lines: lines.map(({ product, entries }) => ({ product: product.id, entries })),
+      lines: lines.map(postingStockLine),
       handoff: { prepared_by: preparedBy, checked_by: checkedBy, handoff_mode: handoff.mode as HQHandoff["handoff_mode"], handoff_to: handoffName },
     };
     locked.current = true;
@@ -373,7 +375,12 @@ export function DispatchForm({ slug, data, startInHistory, device, layout }: {
             onRemove={(id) => { setLines((current) => current.filter((line) => line.product.id !== id)); setError(""); setErrorProduct(""); }} />
         </section>,
       }} />}
-    {configured && options && <StationQuantity options={options} initial={lines} stock={onHand}
+    {configured && options && <StationQuantity options={options.map((option) => {
+      const current = progress?.[branch]?.[option.id];
+      if (!current || !option.boxWeight) return option;
+      return { ...option, boxWeight: { ...option.boxWeight, pending_boxes: current.pendingBoxes,
+        known_g: Math.round((current.knownKg ?? 0) * 1000) } };
+    })} initial={lines} captureWeight stock={onHand}
       onAdd={addLine} onDismiss={() => setOptions(null)} />}
   </>;
 }

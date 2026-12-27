@@ -87,7 +87,7 @@ export default async function InventoryOverview({ params, searchParams }: {
         </div>
         <div className={styles.overviewTasks}>
           <TaskCard title="Receive Stock" icon="receive" href={`${root}/staff-station`} action="Record delivery">
-            Enter quantities for newly arrived stock.
+            Enter quantities and box weights for incoming stock.
           </TaskCard>
           {scope.canManage ? <>
             <TaskCard title="Send Stock" icon="send" href={`${root}/hq-station/send`} action="Prepare dispatch">
@@ -118,7 +118,7 @@ export default async function InventoryOverview({ params, searchParams }: {
             Compare physical counts with recorded stock.
           </TaskCard>
           <TaskCard title="Stock & Planning" icon="planning"
-            href={`${root}/stock-planning?branch=${selected.id}${attention?.total ? "&filter=attention" : "&filter=all"}`}
+            href={`${root}/stock-planning?branch=${selected.id}${attention?.total ? "&filter=attention" : ""}`}
             metric={attention && { count: attention.total, label: attention.total === 1 ? "item to review" : "items to review" }}
             action={attention?.total ? "Review flagged items" : "View stock planning"}>
             {attention?.total ? <span className={styles.overviewReasons} role="list" aria-label="Primary reason per item">

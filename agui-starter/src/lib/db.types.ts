@@ -2,11 +2,12 @@
 // NOTE: Hand-maintained subset. Replace with CLI-generated types when available.
 export type StockReturnDetails = {
   destination: string; branch: string;
-  lines: { product: string; name: string; unit: string; sent: number; remaining: number; display: string; whole: boolean }[];
+  lines: { product: string; name: string; unit: string; sent: number; remaining: number; display: string; whole: boolean;
+    weightMode?: "fixed" | "variable" | null; fixedWeightG?: number | null }[];
 };
 export type StockReturnHistory = {
   id: string; release: string; at: string; branch: string; destination: string; reason: string; receiver: string;
-  items: { name: string; unit: string; restocked: number; held: number }[];
+  items: { name: string; unit: string; restocked: number; held: number; restockedWeightG?: number | null; heldWeightG?: number | null }[];
 };
 
 export type StationReturns = {
@@ -30,6 +31,7 @@ export type PlanningSupply = {
   id: string; kind: "delivery" | "batch"; day: string; label: string;
   quantity: number; unit: string; matchesUnit: boolean; scheduled?: boolean; batch?: string | null;
 };
+export type PlanningWeights = Record<string, { availableKg: number | null; dailyKg: number | null; fixedKg: number | null; knownKg?: number; pendingBoxes?: number }>;
 export type CatalogChoice = {
   kind: "unit" | "department" | "category" | "brand" | "form" | "product_line"; parent: string; label: string; archived?: boolean;
 };
@@ -45,7 +47,7 @@ export type PlanningProduct = {
 };
 export type PlanningGroup = {
   id: string; name: string; category: string; breakdown: "brand" | "form" | "variant";
-  substitutes: boolean; restockDays: number | null; bufferDays: number;
+  substitutes: boolean; cardSubstitutes?: boolean; basis?: "auto" | "count" | "kg"; restockDays: number | null; bufferDays: number;
 };
 export type PlanningReceipt = { id: string; delivery: string; at: string; quantity: number; free: number };
 export type PlanningUsageDay = { product: string; unit: string; quantity: number }[];
@@ -57,7 +59,7 @@ export type StockPlanning = {
 export type SavedReleaseReceipt = {
   id: string; branch: string; destination: string; released_at: string; dispatcher: string | null;
   handoff: { prepared_by: string; checked_by: string; mode: "pickup" | "delivery"; to: string } | null;
-  lines: { name: string; display: string }[];
+  lines: { name: string; display: string; net_weight_g?: number | null }[];
 };
 
 export type StationStockForecast = {
@@ -67,7 +69,15 @@ export type StationStockForecast = {
 };
 
 export type StationStockQuantity = { quantity: number; unit: string };
-export type StationStockMovement = StationStockQuantity & { at: string; label: string; destination: string | null };
+export type OperationsMovementLine = StationStockQuantity & {
+  reference: string; at: string; label: string; context: string | null; weightG: number | null;
+  item: {
+    id: string; name: string; groupId: string | null; group: string | null; category: string | null;
+    brand: string | null; line: string | null; form: string | null; packSize: number | null;
+    packUnit: string | null; packFormat: string | null;
+  };
+};
+export type StationStockMovement = StationStockQuantity & { at: string; label: string; destination: string | null; weightG?: number | null };
 export type StationStockItem = {
   checking: StationStockQuantity[];
   processing: StationStockQuantity[];
@@ -75,12 +85,14 @@ export type StationStockItem = {
   recent?: StationStockMovement[];
 };
 
-export type PhysicalCountLine = { name: string; unit: string; expected: number; counted: number };
+export type PhysicalCountLine = { name: string; unit: string; expected: number; counted: number;
+  tracksWeight?: boolean; expectedWeightG?: number | null; countedWeightG?: number | null };
 
 export type PhysicalCountUnit = { code: string; label: string; factor: number; whole: boolean };
 
 export type PhysicalCountProduct = {
   id: string; name: string; sku: string | null; unit: string; expected: number; whole: boolean; mixed: boolean;
+  tracksWeight?: boolean; expectedWeightG?: number | null;
 };
 
 export type PhysicalCountWorkspace = {
@@ -1663,6 +1675,12 @@ export type OperationsCatalogGroup = {
   archived?: boolean; tile_color?: string | null; version?: string;
 };
 
+export type BoxSetupOption = {
+  id: string; name: string; group: string; unit: string; quantity: number; eligible: boolean;
+  mode: "variable" | "fixed" | null; fixed_g: number | null; version: string;
+};
+export type BoxSetupChange = Pick<BoxSetupOption, "id" | "version" | "fixed_g"> & { mode: "variable" | "fixed" };
+export type OperationsBoxWeight = { mode: "fixed" | "variable"; fixed_g: number | null; available_g?: number | null; pending_boxes?: number; known_g?: number };
 export type OperationsPickerPayload = {
   can_manage: boolean;
   branches: { id: string; name: string }[];
@@ -1673,6 +1691,7 @@ export type OperationsPickerPayload = {
     product_line?: string | null; form?: string | null; pack_format?: string | null; pack_size?: number | null; pack_unit?: string | null;
     tile_label?: string | null; tile_color?: string | null;
     units: { code: string; label: string; whole: boolean; factor?: number }[];
+    boxWeight?: OperationsBoxWeight;
   }[];
 };
 /* eslint-enable @typescript-eslint/no-explicit-any */
@@ -1881,6 +1900,15 @@ export interface Database {
         p_house: string; p_branch: string; p_supply: string; p_receipt: string; p_quantity: number;
       }, boolean>;
       operations_planning_groups: FunctionDefinition<{ p_house: string }, PlanningGroup[]>;
+      operations_save_inventory_planning_group: FunctionDefinition<{
+        p_house: string; p_group: string; p_breakdown: string; p_substitutes: boolean; p_card_substitutes: boolean;
+        p_basis: string; p_restock_days: number | null; p_buffer_days: number;
+      }, undefined>;
+      operations_product_planning_lead: FunctionDefinition<{ p_house: string }, Record<string, number>>;
+      operations_save_catalog_planning_product: FunctionDefinition<{
+        p_house: string; p_product: string; p_version: string | null; p_info: Json; p_whole: boolean;
+        p_units: Json; p_links: Json; p_weight_mode: string; p_fixed_box_g: number | null; p_lead_days: number | null;
+      }, string>;
       operations_save_planning_group: FunctionDefinition<{
         p_house: string; p_group: string; p_breakdown: string; p_substitutes: boolean; p_restock_days: number | null; p_buffer_days: number;
       }, undefined>;
@@ -1895,6 +1923,14 @@ export interface Database {
         source: import("./operations-processing.types").ProductSupplyMethod | null;
         templates: import("./operations-processing.types").ProductTemplateChoice[];
       }>;
+      operations_box_setup_options: FunctionDefinition<{ p_house: string }, BoxSetupOption[]>;
+      operations_apply_box_setup: FunctionDefinition<{ p_house: string; p_changes: BoxSetupChange[] }, number>;
+      operations_box_weight_catalog: FunctionDefinition<{ p_house: string }, Record<string, OperationsBoxWeight>>;
+      operations_paired_box_weights: FunctionDefinition<{ p_slug: string; p_session: string }, Record<string, OperationsBoxWeight>>;
+      operations_save_catalog_box_weight: FunctionDefinition<{
+        p_house: string; p_product: string; p_version: string | null; p_info: Json; p_whole: boolean; p_units: Json; p_links: Json;
+        p_weight_mode: string; p_fixed_box_g: number | null;
+      }, string>;
       operations_save_catalog_with_templates: FunctionDefinition<{
         p_house: string; p_product: string; p_version: string | null; p_info: Json; p_whole: boolean; p_units: Json; p_links: Json;
       }, string>;
@@ -1975,7 +2011,7 @@ export interface Database {
       operations_paired_submit_count: FunctionDefinition<{
         p_slug: string; p_session: string; p_employee: string; p_pin: string; p_count: string;
         p_product: string; p_unit: string; p_expected: number;
-        p_entries: Record<string, { amount: string; factor: number; whole: boolean }>;
+        p_entries: Record<string, { amount: string; factor: number; whole: boolean } | number | undefined>;
       }, { status: "device" | "forbidden" | "locked" | "pin" } | { status: "saved"; id: string }>;
       operations_set_hq_operator_tasks_v2: FunctionDefinition<{
         p_house: string; p_employee: string; p_pin: string | null; p_send: boolean; p_receive: boolean;
@@ -1995,7 +2031,7 @@ export interface Database {
       }, { status: "device" | "forbidden" | "locked" | "pin" } | { status: "saved"; revision: number }>;
       operations_hq_device_receive: FunctionDefinition<{
         p_slug: string; p_session: string; p_employee: string; p_pin: string; p_request: string;
-        p_lines: { product: string; entries: Record<string, string> }[]; p_details: OperationsReceivingDetails;
+        p_lines: { product: string; entries: Record<string, string>; box_weights_g?: number[]; unweighed_boxes?: number; fixed_box_g?: number | null }[]; p_details: OperationsReceivingDetails;
       }, { status: "device" | "forbidden" | "locked" | "pin" } | { status: "received"; id: string; product_count: number }>;
       operations_pair_hq_device: FunctionDefinition<{ p_slug: string; p_code: string }, string | null>;
       operations_get_hq_device: FunctionDefinition<{ p_slug: string; p_session: string },
@@ -2009,18 +2045,18 @@ export interface Database {
       }, undefined>;
       operations_hq_device_release: FunctionDefinition<{
         p_slug: string; p_session: string; p_dispatcher: string; p_pin: string; p_destination: string;
-        p_request: string; p_lines: { product: string; entries: Record<string, string> }[];
+        p_request: string; p_lines: { product: string; entries: Record<string, string>; box_weights_g?: number[]; unweighed_boxes?: number; fixed_box_g?: number | null }[];
         p_handoff: { prepared_by: string; checked_by: string; handoff_mode: "delivery" | "pickup"; handoff_to: string };
       }, { status: "device" | "forbidden" | "locked" | "pin" } | { status: "released"; id: string }>;
       operations_hq_device_release_checked: Database["public"]["Functions"]["operations_hq_device_release"];
       operations_add_hq_destination: FunctionDefinition<{ p_house: string; p_name: string }, string>;
       operations_release_hq_stock: FunctionDefinition<{
         p_house: string; p_branch: string; p_destination: string; p_request: string;
-        p_lines: { product: string; entries: Record<string, string> }[];
+        p_lines: { product: string; entries: Record<string, string>; box_weights_g?: number[]; unweighed_boxes?: number; fixed_box_g?: number | null }[];
       }, string>;
       operations_release_hq_stock_with_handoff: FunctionDefinition<{
         p_house: string; p_branch: string; p_destination: string; p_request: string;
-        p_lines: { product: string; entries: Record<string, string> }[];
+        p_lines: { product: string; entries: Record<string, string>; box_weights_g?: number[]; unweighed_boxes?: number; fixed_box_g?: number | null }[];
         p_handoff: { prepared_by: string; checked_by: string; handoff_mode: "delivery" | "pickup"; handoff_to: string };
       }, string>;
       operations_release_hq_stock_receipt: FunctionDefinition<
@@ -2035,12 +2071,12 @@ export interface Database {
       operations_delivery_suppliers: FunctionDefinition<{ p_house: string }, string[]>;
       operations_receive_documented_delivery: FunctionDefinition<{
         p_house: string; p_branch: string; p_request: string;
-        p_lines: { product: string; entries: Record<string, string> }[];
+        p_lines: { product: string; entries: Record<string, string>; box_weights_g?: number[]; unweighed_boxes?: number; fixed_box_g?: number | null }[];
         p_details: OperationsReceivingDetails;
       }, { id: string; product_count: number }>;
       operations_receive_delivery: FunctionDefinition<{
         p_house: string; p_branch: string; p_request: string;
-        p_lines: { product: string; entries: Record<string, string> }[];
+        p_lines: { product: string; entries: Record<string, string>; box_weights_g?: number[]; unweighed_boxes?: number; fixed_box_g?: number | null }[];
       }, { id: string; product_count: number }>;
       operations_imported_hq_history: FunctionDefinition<{ p_house: string }, {
         key: string; reference: string; kind: "receive" | "send" | "processing" | "count" | "return"; title: string;
@@ -2068,6 +2104,10 @@ export interface Database {
         p_house: string; p_product: string; p_category: string; p_section: string; p_order: number;
         p_caption: string; p_base_whole: boolean; p_units: { label: string; factor: string; whole: boolean }[];
       }, undefined>;
+      operations_movement_report: FunctionDefinition<{
+        p_house: string; p_branch: string; p_kind: string; p_windows: { start_at: string; end_at: string }[];
+      }, OperationsMovementLine[]>;
+      operations_planning_weights: FunctionDefinition<{ p_house: string; p_branch: string }, PlanningWeights>;
       operations_get_picker: FunctionDefinition<{ p_house: string }, OperationsPickerPayload>;
       operations_product_lifecycle: FunctionDefinition<{ p_house: string }, {
         id: string; name: string; sku: string | null; section: string | null; category: string | null;

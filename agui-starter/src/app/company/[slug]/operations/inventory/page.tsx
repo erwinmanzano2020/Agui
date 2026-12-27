@@ -6,9 +6,6 @@ import type { HeldStock, ProcessingData } from "@/lib/operations-processing.type
 import { loadBusinessBySlug } from "@/lib/workspaces/server";
 import { MovementHistory, type MovementFilters } from "./movement-history";
 import { formatStockQuantity, formatUnitLabel } from "../quantity-format";
-import { stationPrimary } from "../station-controls";
-import { InventoryToolbar } from "../inventory-workspace";
-import styles from "../inventory-workspace.module.css";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +20,7 @@ export default async function OperationsInventory({ params, searchParams }: {
   const filters = await searchParams;
   const root = `/company/${slug}/operations`;
   const query = new URLSearchParams();
-  for (const key of ["kind", "branch", "q"] as const) {
+  for (const key of ["kind", "branch", "q", "movement", "from", "to"] as const) {
     if (typeof filters[key] === "string") query.set(key, filters[key]);
   }
   const suffix = query.size ? "?" + query.toString() + "#movement-history" : "";
@@ -54,12 +51,10 @@ export default async function OperationsInventory({ params, searchParams }: {
     return product ? formatStockQuantity(product, value, unit) : `${amount.format(value)} ${formatUnitLabel(unit, value)}`;
   };
 
-  return (
-    <>
-      <InventoryToolbar title="Movements">
-        <Link className={stationPrimary + " inline-flex items-center"} href={`${root}/staff-station`}>Receive stock</Link>
-      </InventoryToolbar>
-      <main className={styles.content + " space-y-6"}>
+  return <MovementHistory slug={slug} root={root} filters={filters} deliveries={deliveries} releases={dispatch.data.releases}
+          processing={production} imported={imported.data ?? []} counts={counts.data ?? []} returns={returns.data ?? []} decisions={decisions.data ?? []}
+      stockSummary={<details className="space-y-3">
+        <summary className="cursor-pointer py-2 font-medium">Stock balance, processing and catalog</summary>
         <nav aria-label="Product catalog" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-y border-border py-1 text-sm">
           <span className="font-semibold">Product catalog</span>
           <Link className="inline-flex min-h-11 items-center !text-[color:hsl(var(--fg-hsl))] underline" href={`${root}/inventory/products`}>Manage products</Link>
@@ -99,9 +94,5 @@ export default async function OperationsInventory({ params, searchParams }: {
             </li>)}
           </ul>
         </section>}
-        <MovementHistory slug={slug} root={root} filters={filters} deliveries={deliveries} releases={dispatch.data.releases}
-          processing={production} imported={imported.data ?? []} counts={counts.data ?? []} returns={returns.data ?? []} decisions={decisions.data ?? []} />
-      </main>
-    </>
-  );
+      </details>} />
 }

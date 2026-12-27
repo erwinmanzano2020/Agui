@@ -6,13 +6,13 @@ import type { PickerProduct } from "./types";
 import { packSizeLabel, pickerCardLabel, pickerVariantLabel } from "./catalog-guide";
 import styles from "./station-frame.module.css";
 
-import { describeAvailable, formatUnitLabel, productUnits, quantityParts, type StockAvailability, type StockLine } from "./quantity-format";
+import { countingTotal, progressLabel, describeAvailable, formatNetKg, formatUnitLabel, netWeightLabel, parseNetKg, productUnits, quantityParts, type StockAvailability, type StockLine } from "./quantity-format";
 export { describeAvailable, formatStockQuantity, formatUnitLabel, productUnits, showQuantities } from "./quantity-format";
 export type { StockAvailability, StockLine } from "./quantity-format";
 
 const number = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 3 });
 
-export function StationQuantity({ options, initial, stock, quantityPrompt, amountOnly = false, delivery = false, count = false, onAdd, onDismiss }: {
+export function StationQuantity({ options, initial, stock, quantityPrompt, amountOnly = false, delivery = false, count = false, captureWeight = false, onAdd, onDismiss }: {
   options: PickerProduct[];
   initial: StockLine[];
   stock?: StockAvailability;
@@ -20,6 +20,7 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
   amountOnly?: boolean;
   delivery?: boolean;
   count?: boolean;
+  captureWeight?: boolean;
   onAdd: (line: StockLine) => void;
   onDismiss: () => void;
 }) {
@@ -28,6 +29,13 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
     return options.length === 1 && (amountOnly || !stock || (stock.get(option.id)?.quantity ?? 0) > 0) ? option : null;
   });
   const [entries, setEntries] = useState(initial.find((line) => line.product.id === product?.id)?.entries ?? {});
+  const [weights, setWeights] = useState<string[]>(() =>
+    initial.find((line) => line.product.id === product?.id)?.boxWeightsG?.map((grams) => String(grams / 1000)) ?? []);
+  const [origin, setOrigin] = useState(() => initial.find((line) => line.product.id === product?.id)?.unweighedBoxes?.toString() ?? "");
+  const [countWeight, setCountWeight] = useState(() => {
+    const grams = initial[0]?.countedWeightG;
+    return grams === undefined ? "" : String(grams / 1000);
+  });
   const [active, setActive] = useState(product ? productUnits(product)[0].code : "");
   const [extraUnit, setExtraUnit] = useState("");
   const [problem, setProblem] = useState<{ code?: string; message: string } | null>(null);
@@ -39,6 +47,20 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
     ? units.filter((_, index) => index < 2 || index === units.length - 1)
     : units;
   const activeUnit = units.find((unit) => unit.code === active);
+  const weightIndex = active.startsWith("weight-") ? Number(active.slice(7)) : -1;
+  const tracking = captureWeight ? product?.boxWeight : undefined;
+  const measureCount = count && product?.boxWeight?.mode === "variable";
+  const mixedStock = !!stock && tracking?.mode === "variable" && !!tracking.pending_boxes && !!tracking.known_g;
+  const boxCount = units.reduce((count, unit) => count + Number(entries[unit.code] || 0) * (unit.factor ?? 1), 0);
+  const validBoxCount = Number.isInteger(boxCount) && boxCount > 0 && boxCount <= 1_000_000;
+  const shownWeights = validBoxCount ? Math.min(boxCount, Math.max(4, weights.length + 1)) : 0;
+  const grams = weights.slice(0, boxCount).map(boxGrams);
+  const totalGrams = grams.reduce<number>((sum, weight) => sum + (weight ?? 0), 0);
+
+  function boxGrams(value: string | undefined) {
+    if (!value || !/^\d{1,5}(?:\.\d{1,3})?$/.test(value) || Number(value) <= 0) return null;
+    return Math.round(Number(value) * 1000);
+  }
   const conversion = units.filter((unit) => (unit.factor ?? 1) > 1)
     .map((unit) => `1 ${unit.label} = ${number.format(unit.factor ?? 1)} ${product?.unit}`).join(" · ");
   const first = options[0];
@@ -53,7 +75,10 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
     const firstUnit = productUnits(option)[0].code;
     if (product?.id !== option.id) {
       setProduct(option);
-      setEntries(initial.find((line) => line.product.id === option.id)?.entries ?? {});
+      const line = initial.find((item) => item.product.id === option.id);
+      setEntries(line?.entries ?? {});
+      setOrigin(line?.unweighedBoxes?.toString() ?? "");
+      setWeights(line?.boxWeightsG?.map((grams) => String(grams / 1000)) ?? []);
       setProblem(null);
       setExtraUnit("");
     }
@@ -66,10 +91,25 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
     setProblem(null);
   }
 
+  function setWeight(index: number, value: string) {
+    setWeights((previous) => Array.from({ length: Math.max(previous.length, index + 1) },
+      (_, offset) => offset === index ? value : previous[offset] ?? ""));
+    setProblem(null);
+  }
+
+  function focusBox(index: number) {
+    requestAnimationFrame(() => fields.current.get(`weight-${index}`)?.focus());
+  }
+
   function press(key: string) {
-    const value = entries[active] ?? "";
-    if (key === "Backspace") change(active, value.slice(0, -1));
-    else if (key !== "." || !value.includes(".")) change(active, key === "." && !value ? "0." : value + key);
+    const value = (active === "count-weight" ? countWeight : weightIndex >= 0 ? weights[weightIndex] : entries[active]) ?? "";
+    if (key === "." && value.includes(".")) return;
+    const next = key === "Backspace" ? value.slice(0, -1) : key === "." && !value ? "0." : value + key;
+    if (active === "count-weight") {
+      setCountWeight(next);
+      setProblem(null);
+    } else if (weightIndex >= 0) setWeight(weightIndex, next);
+    else change(active, next);
   }
 
   function add(event: React.FormEvent<HTMLFormElement>) {
@@ -102,11 +142,41 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
       setProblem({ message: `${describeAvailable(product, stock)} at this branch. Enter a smaller quantity.` });
       return;
     }
-    onAdd({ product, entries: amounts });
+    if (tracking && !validBoxCount) {
+      setProblem({ message: "Enter a whole number of boxes for weight tracking." });
+      return;
+    }
+    if (tracking?.mode === "variable") {
+      const missing = grams.findIndex((weight) => weight === null);
+      if (missing >= 0 || grams.length !== boxCount) {
+        const index = missing >= 0 ? missing : grams.length;
+        setProblem({ code: `weight-${index}`, message: `Enter the actual net kg for box ${index + 1}.` });
+        focusBox(index);
+        return;
+      }
+    }
+    if (mixedStock) {
+      const old = Number(origin);
+      const pending = tracking.pending_boxes!;
+      if (!origin || (origin !== "unknown" && (!Number.isInteger(old) || old < 0 || old > Math.min(pending, boxCount)
+        || boxCount - old > (stock.get(product.id)?.quantity ?? 0) - pending))) {
+        setProblem({ message: "Check how many boxes came from unweighed stock." });
+        return;
+      }
+    }
+    const measured = count && product.boxWeight?.fixed_g ? total * product.boxWeight.fixed_g : measureCount && countWeight.trim() ? parseNetKg(countWeight) : undefined;
+    if (measured === null || (measured !== undefined && (measured === 0) !== (total === 0))) {
+      setProblem({ code: "count-weight", message: "Enter net kg for the whole count. Use zero kg only when no boxes were counted." });
+      fields.current.get("count-weight")?.focus();
+      return;
+    }
+    onAdd({ product, entries: amounts, ...(tracking?.mode === "variable" ? { boxWeightsG: grams as number[] } : {}),
+      ...(mixedStock && origin !== "unknown" ? { unweighedBoxes: Number(origin) } : {}),
+      ...(measured === undefined ? {} : { countedWeightG: measured }) });
   }
 
   return <StationDialog title={choiceTitle} subtitle={hasChoices ? undefined : stockVariant(first) || first.brand || first.unit}
-    onDismiss={onDismiss} quantity anchorKeypad={!amountOnly}>
+    onDismiss={onDismiss} quantity anchorKeypad={!amountOnly && !measureCount && !(captureWeight && options.some((option) => option.boxWeight))}>
     <div className="hq-quantity-layout">
       {hasChoices && <section aria-label={choiceHeading} className="hq-quantity-context" tabIndex={0}>
         <h3 className="sr-only sm:not-sr-only sm:mb-2 sm:font-semibold">{choiceHeading}</h3>
@@ -162,6 +232,61 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
             </label>}
           </div>}
         </div> : <input aria-label="Quantity" className={stationControl} placeholder={choiceHeading} disabled />}</div>
+        {count && product?.boxWeight?.fixed_g && <p>Counted net weight · {formatNetKg(boxCount * product.boxWeight.fixed_g)}</p>}
+        {measureCount && <label className="block text-sm font-semibold">
+          Counted net kg (optional)
+          <input className={stationControl} inputMode="none" value={countWeight} maxLength={15}
+            aria-invalid={problem?.code === "count-weight"}
+            ref={(input) => { if (input) fields.current.set("count-weight", input); else fields.current.delete("count-weight"); }}
+            onFocus={() => setActive("count-weight")} onChange={(event) => { setCountWeight(event.target.value); setProblem(null); }} />
+        </label>}
+        {tracking?.mode === "fixed" && tracking.fixed_g && <p className="text-sm">
+          Fixed weight · {formatNetKg(tracking.fixed_g)} per box
+          {validBoxCount ? ` · ${formatNetKg(boxCount * tracking.fixed_g)} total` : ""}
+        </p>}
+        {tracking?.mode === "variable" && validBoxCount && <fieldset className="min-w-0 space-y-2">
+          <legend className="font-semibold">Actual net weight per box</legend>
+          {mixedStock && <div className="space-y-2 rounded-lg bg-muted p-3">
+            <p>{progressLabel(tracking)}</p>
+            <label className="block">Boxes from unweighed stock
+              <select className={stationControl} value={Number(origin) > 0 && Number(origin) < boxCount ? "mixed" : origin} onChange={(e) => { setOrigin(e.target.value); setProblem(null); }}>
+                <option value="">Choose stock source</option>
+                <option value="0">Weighed stock only</option>
+                <option value={boxCount}>All {boxCount} from unweighed stock</option>
+                {boxCount > 1 && <option value="mixed">Mixed · enter number</option>}
+                <option value="unknown">Not sure</option>
+              </select>
+            </label>
+            {(origin === "mixed" || (Number(origin) > 0 && Number(origin) < boxCount)) &&
+              <label className="block">Unweighed boxes first
+                <input className={stationControl} type="number" min={1} max={boxCount - 1}
+                  value={origin === "mixed" ? "" : origin} onChange={(e) => setOrigin(e.target.value || "mixed")} />
+              </label>}
+            {origin === "unknown" && <p>Remaining boxes will need weight verification.</p>}
+          </div>}
+          <div className="grid max-h-44 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-4">
+            {Array.from({ length: shownWeights }, (_, index) => {
+              const key = `weight-${index}`;
+              return <label key={key} className="min-w-0 text-sm">
+                Box {index + 1}{mixedStock && origin && Number.isInteger(Number(origin)) ? index < Number(origin) ? " · unweighed" : " · weighed" : ""} · kg
+                <input ref={(field) => { if (field) fields.current.set(key, field); else fields.current.delete(key); }}
+                  className={stationControl + " text-right tabular-nums"} inputMode="none" autoComplete="off"
+                  value={weights[index] ?? ""} onFocus={() => setActive(key)}
+                  aria-invalid={problem?.code === key}
+                  onChange={(event) => setWeight(index, event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && index + 1 < boxCount) {
+                      event.preventDefault();
+                      if (boxGrams(weights[index])) focusBox(index + 1);
+                    }
+                  }} />
+              </label>;
+            })}
+          </div>
+          <p className="text-sm" aria-live="polite">{grams.filter(Boolean).length} of {boxCount} weighed · {formatNetKg(totalGrams)} total</p>
+          {weightIndex >= 0 && weightIndex + 1 < boxCount && <button type="button" className={stationSecondary}
+            disabled={!boxGrams(weights[weightIndex])} onClick={() => focusBox(weightIndex + 1)}>Next box</button>}
+        </fieldset>}
         {(problem || (product && stock) || conversion) && <div className="hq-quantity-hints">
           {problem ? <p id={id} role="alert" className="text-sm text-red-700 dark:text-red-300">{problem.message}</p> :
             <>{product && stock && <p className="text-sm">{describeAvailable(product, stock)}</p>}
@@ -171,7 +296,7 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
           {["1","2","3","4","5","6","7","8","9",".","0","Backspace"].map((key) => <button type="button" key={key}
             className={stationSecondary + " text-lg font-semibold disabled:opacity-40"}
             aria-label={key === "Backspace" ? "Delete last digit" : undefined}
-            disabled={!activeUnit || (key === "." && activeUnit.whole)} onClick={() => press(key)}>
+            disabled={(weightIndex < 0 && !activeUnit && active !== "count-weight") || (key === "." && activeUnit?.whole)} onClick={() => press(key)}>
             {key === "Backspace" ? "⌫" : key}
           </button>)}
         </div>
@@ -238,7 +363,8 @@ export function SelectedStock({ lines, error, errorProduct, onEdit, onRemove, on
         const variant = stockVariant(line.product);
         const label = variant ? `${line.product.name}, ${variant}` : line.product.name;
         const parts = quantityParts(line);
-        const amount = parts.join(" + ");
+        const weight = netWeightLabel(line) ?? countingTotal(line);
+        const amount = [parts.join(" + "), weight].filter(Boolean).join(" · ");
         return <li key={line.product.id} className="py-2">
           <div className={styles.draftReceiptColumns + " items-center"}>
             {line.product.group_id && line.product.brand && line.product.form ? <div className="min-w-0 break-words">
@@ -249,7 +375,10 @@ export function SelectedStock({ lines, error, errorProduct, onEdit, onRemove, on
             <button type="button" aria-label={`Edit ${label}, ${amount}`}
               className={styles.draftQuantity + " min-h-11 min-w-0 break-words rounded-lg border border-border px-2 py-1 text-right text-sm font-semibold tabular-nums"}
               onClick={() => onEdit(line.product)}>
-              <span className="grid gap-0.5">{parts.map((part, index) => <span key={index}>{part}</span>)}</span>
+              <span className="grid gap-0.5">
+                {parts.map((part, index) => <span key={index}>{part}</span>)}
+                {weight && <span>{weight}{netWeightLabel(line) ? ' net' : ' total'}</span>}
+              </span>
               <span aria-hidden="true">▾</span>
             </button>
             <button type="button" className="min-h-11 min-w-11 rounded-lg text-xl opacity-65 hover:bg-black/5 hover:opacity-100"
