@@ -1,36 +1,81 @@
 "use client";
 
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { BusinessMark } from "@/components/ui/business-mark";
+import { WorkspaceFrame } from "@/components/layout/workspace-frame";
 import styles from "./inventory-workspace.module.css";
 
-const items = [
-  { path: "/inventory/overview", label: "Overview", icon: "M3 4h7v7H3zm10 0h8v7h-8zM3 14h18v6H3z" },
-  { path: "/stock-planning", label: "Stock & Planning", icon: "M3 3v18m18-18v18M3 11h18M3 20h18M6 5h5v4H6zm8 0h4v4h-4zM6 14h7v4H6z", manage: true },
-  { path: "/inventory/movements", label: "Movements", icon: "M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4", manage: true },
-  { path: "/physical-count", label: "Count Review", icon: "M8 5H5v16h14V5h-3m-8-2h8v5H8zm0 11 3 3 5-6" },
-  { path: "/inventory/products", label: "Products", icon: "M4 7l8-4 8 4v10l-8 4-8-4V7zm0 0 8 4 8-4m-8 4v10", manage: true },
-  { path: "/stock-planning", query: "?settings=forecast#forecast-source", label: "Forecast settings", icon: "M4 7h16M4 12h16M4 17h16M8 5v4m8 1v4m-5 1v4", manage: true },
-  { path: "/hq-station", label: "Open ICC", icon: "M4 5h16v12H4zM9 21h6m-3-4v4" },
-];
+const CountContext = createContext<(value?: number) => void>(() => {});
+export function PendingCount({ count }: { count?: number }) {
+  const update = useContext(CountContext);
+  useEffect(() => { update(count); return () => update(undefined); }, [count, update]);
+  return null;
+}
 
-export function InventoryNavigation({ slug, canManage, pending, settings }: { slug: string; canManage: boolean; pending?: number; settings?: boolean }) {
-  const current = usePathname()?.replace(/\/$/, "");
-  const root = `/company/${slug}/operations`;
-  return <aside className={styles.sidebar}>
-    <nav aria-label="Inventory navigation">
-      <Link href={`/company/${slug}`} className={styles.workspaceBack}><span aria-hidden>←</span> Business Workspace</Link>
-      {items.filter((item) => !item.manage || canManage).map(({ path, query, label, icon }) => {
-        const href = root + path;
-        const active = (current === href && (path !== "/stock-planning" || Boolean(settings) === Boolean(query))) ||
-          (path === "/inventory/products" && (current?.startsWith(href + "/") || current === root + "/inventory/picker-settings"))
-          || (path === "/inventory/movements" && (current === root + "/inventory" || current?.startsWith(root + "/inventory/returns/")));
-        return <Link href={href + (query ?? "")} key={label} aria-current={active ? "page" : undefined}>
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={icon} /></svg>
-          {path === "/physical-count" && !canManage ? "Physical Count" : label}
-          {path === "/physical-count" && !!pending && <span className={styles.count}>{pending}</span>}
-        </Link>;
-      })}
-    </nav>
-  </aside>;
+const productLinks = [["", "Products"], ["/new", "Add product"], ["/bulk", "Bulk edit"], ["/upload", "Upload products"],
+  ["/weights", "Set up box weights"], ["/groups", "Product groups"], ["/options", "Catalog settings"]];
+
+export function InventoryNavigation({ slug, name, logo, canManage, pending, branches, children }: {
+  slug: string; name: string; logo?: string | null; canManage: boolean; pending?: number;
+  branches: { id: string; name: string }[]; children: ReactNode;
+}) {
+  const pathname = usePathname()?.replace(/\/$/, "");
+  const router = useRouter();
+  const search = useSearchParams();
+  const [badge, setBadge] = useState<number>();
+  const home = `/company/${slug}`, root = home + "/operations", inventory = root + "/inventory";
+  const log = pathname === inventory;
+  const products = pathname?.startsWith(inventory + "/products") || pathname === inventory + "/picker-settings";
+  const stock = pathname === root + "/stock-planning" || pathname === inventory + "/movements";
+  const count = pathname === root + "/physical-count";
+  const overview = pathname === inventory + "/overview";
+  const branch = branches.find(b => (log ? b.name : b.id) === search.get("branch")) ??
+    (log ? undefined : branches.find(b => b.name.toLowerCase() === "hq") ?? branches[0]);
+  const branchId = branch ? "?branch=" + branch.id : "";
+  const history = inventory + (branch ? "?branch=" + encodeURIComponent(branch.name) : "");
+  const links = [
+    { label: "Overview", href: inventory + "/overview" + branchId, active: overview },
+    ...(canManage ? [
+      { label: "Stocks", href: root + "/stock-planning" + branchId, active: stock },
+      { label: "Transactions", href: history, active: log || !!pathname?.startsWith(inventory + "/returns/") },
+    ] : []),
+    { label: canManage ? "Count review" : "Physical count", href: root + "/physical-count" + branchId,
+      active: count, badge: canManage ? pending ?? badge : undefined },
+    ...(canManage ? [{ label: "Products", href: inventory + "/products" + branchId, active: !!products }] : []),
+  ];
+  function changeBranch(value: string) {
+    const next = new URLSearchParams(search.toString());
+    for (const key of ["movement", "receipt", "item", "row", "period", "product", "review", "back"]) next.delete(key);
+    if (value) next.set("branch", value); else next.delete("branch");
+    router.push(pathname + "?" + next);
+  }
+  const shortcuts = <>
+    {products && canManage && <section><h2>Catalog</h2>
+      {productLinks.map(([suffix, label]) => <Link key={label} href={inventory + "/products" + suffix + branchId}
+        aria-current={pathname === inventory + "/products" + suffix ? "page" : undefined}>{label}</Link>)}
+      <Link href={inventory + "/picker-settings"}>Picker settings</Link>
+    </section>}
+    <section><h2>Shortcuts</h2>
+      {canManage && stock && <Link href={root + "/stock-planning?settings=forecast" + (branch ? "&branch=" + branch.id : "")}>Forecast settings</Link>}
+      <Link href={root + "/hq-station"}>Open ICC <span aria-hidden>↗</span></Link>
+    </section>
+  </>;
+  return <CountContext.Provider value={setBadge}>
+    <WorkspaceFrame home={home} title="Inventory" links={links} shortcuts={shortcuts}
+      icon={<svg viewBox="0 0 32 32" width="29" height="29" aria-hidden>
+        <path fill="#e3fff0" d="m16 1 14 7.6-14 7.7L2 8.6z"/><path fill="#63d3ac" d="M2 10.7 15 18v13L2 23.7z"/>
+        <path fill="#f5c870" d="M17 18 30 10.7v13L17 31z"/><path fill="#186047" d="m9 4.8 14 7.6-2 1.1L7 6z"/>
+      </svg>}
+      tools={<><span className={styles.company}>{name}</span>
+        {(overview || stock || count || log || pathname === inventory + "/products") && !!branches.length &&
+          <select value={log ? search.get("branch") ?? "" : branch?.id} onChange={e => changeBranch(e.target.value)} aria-label="Branch">
+            {log && <option value="">All branches</option>}
+            {log && !branch && search.get("branch") && <option value={search.get("branch")!}>{search.get("branch")}</option>}
+            {branches.map(b => <option key={b.id} value={log ? b.name : b.id}>{b.name}</option>)}
+          </select>}
+        <BusinessMark name={name} url={logo} />
+      </>}>{children}</WorkspaceFrame>
+  </CountContext.Provider>;
 }

@@ -1,8 +1,12 @@
 import Link from "next/link";
-import { stationControl, stationSecondary } from "../../station-controls";
+import { Suspense } from "react";
+import type { OperationsMovementLine } from "@/lib/db.types";
+import { WorkspacePanel } from "@/components/layout/workspace-frame";
+import { PendingCount } from "../../inventory-navigation";
+import { StockIcon } from "../../stock-planning/stock-icons";
 import { InventoryToolbar, inventoryWorkspaceData } from "../../inventory-workspace";
 import { loadAttentionRules } from "../../stock-planning/attention.server";
-import { countOpenBatches, summarizeStockAttention } from "../../stock-planning/forecast";
+import { addPlanningDays, countOpenBatches, summarizeStockAttention } from "../../stock-planning/forecast";
 import styles from "../../inventory-workspace.module.css";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +46,42 @@ function TaskCard({ title, icon, href, action, metric, children }: {
   </Link>;
 }
 
+async function LatestTransactions({ slug, branch, day }: {
+  slug: string; branch: {id:string;name:string}; day: string;
+}) {
+  const { house, supabase, scope } = await inventoryWorkspaceData(slug);
+  if (!scope.canManage || !scope.branches.some(b => b.id === branch.id)) return null;
+  const end_at = new Date().toISOString();
+  const start_at = addPlanningDays(day, -6) + "T00:00:00+08:00";
+  const responses = await Promise.all((["receive","send","return"] as const).map(async kind => {
+    const { data, error } = await supabase.rpc("operations_movement_report", {
+      p_house:house.id, p_branch:branch.id, p_kind:kind, p_windows:[{start_at,end_at}],
+    });
+    if (error || !data) return null;
+    const entries = new Map<string, OperationsMovementLine>();
+    for (const line of data) if (!entries.has(line.reference)) entries.set(line.reference, line);
+    return [...entries.values()].map(line => ({line,kind}));
+  }));
+  const entries = responses.flatMap(r=>r??[]).sort((a,b)=>Date.parse(b.line.at)-Date.parse(a.line.at)).slice(0,5);
+  const date = new Intl.DateTimeFormat("en-PH",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZone:"Asia/Manila"});
+  return <section className={styles.overviewSection}>
+    <div className={styles.overviewLead}><h2>Latest transactions <span>· Receipts, dispatches and returns · Last 7 days</span></h2></div>
+    {responses.includes(null) ? <p role="status">Recent transactions could not fully load.</p> :
+      !entries.length && <p>No receipts, dispatches or returns in this period.</p>}
+    {entries.length>0 && <div className={styles.recent}>
+      {entries.map(({line,kind})=>{
+        const query = new URLSearchParams({branch:branch.name,kind,movement:line.reference});
+        return <Link key={kind + line.reference} href={`/company/${slug}/operations/inventory?${query}`} prefetch={false}>
+          <StockIcon name={kind}/><strong>{line.label}</strong>
+          <span>{line.reference.slice(0,8).toUpperCase()}</span>
+          <time dateTime={line.at}>{date.format(new Date(line.at))}</time>
+          <span aria-hidden>→</span>
+        </Link>;
+      })}
+    </div>}
+  </section>;
+}
+
 export default async function InventoryOverview({ params, searchParams }: {
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ branch?: string }>;
@@ -68,23 +108,29 @@ export default async function InventoryOverview({ params, searchParams }: {
   const batches = data?.batches ? countOpenBatches(data.batches) : undefined;
   const attention = data?.products && calculate ? summarizeStockAttention(data.products, data.today, calculate) : undefined;
   const branchName = encodeURIComponent(selected.name);
+  const day = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeZone:"Asia/Manila" }).format(new Date());
 
   return <>
-    <InventoryToolbar title="Overview">
-      <form action={`${root}/inventory/overview`} className={styles.overviewBranchForm}>
-        <label htmlFor="overview-branch" className="text-sm font-medium">Branch</label>
-        <select key={selected.id} id="overview-branch" name="branch" defaultValue={selected.id} className={stationControl}>
-          {scope.branches.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-        </select>
-        <button className={stationSecondary}>Apply</button>
-      </form>
-    </InventoryToolbar>
+    <InventoryToolbar title="Overview" />
+    <PendingCount count={pending} />
+    <WorkspacePanel>{scope.canManage ? <>
+      <section><h2>Check stock</h2>
+        {([["low","Reorder soon"],["empty","Out of stock"],["pending","Weight pending"]] as const).map(([key,label]) =>
+          <Link key={key} href={root + "/stock-planning?branch=" + selected.id + "&filter=" + key}><StockIcon name={key}/>{label}</Link>)}
+      </section>
+      <section><h2>Today</h2>
+        {([["receive","Received"],["send","Sent"],["return","Returns"]] as const).map(([key,label]) =>
+          <Link key={key} href={root + "/inventory?branch=" + branchName + "&kind=" + key + "&from=" + day + "&to=" + day}>
+            <StockIcon name={key}/>{label}</Link>)}
+      </section>
+    </> : <section><h2>Daily operations</h2><Link href={root+"/staff-station"}>Receive stock</Link>
+      <Link href={root+"/physical-count?branch="+selected.id}>Physical count</Link></section>}</WorkspacePanel>
     <main className={styles.content}>
       <section className={styles.overviewSection} aria-labelledby="daily-tasks">
         <div className={styles.overviewLead}>
           <h2 id="daily-tasks">Daily operations</h2>
           {scope.canManage && <Link className={styles.overviewHistoryLink} href={`${root}/inventory?branch=${branchName}#movement-history`}>
-            Movement history <span aria-hidden>→</span>
+            Transaction history <span aria-hidden>→</span>
           </Link>}
         </div>
         <div className={styles.overviewTasks}>
@@ -119,8 +165,8 @@ export default async function InventoryOverview({ params, searchParams }: {
             action={pending ? "Review counts" : "View counts"}>
             Compare physical counts with recorded stock.
           </TaskCard>
-          <TaskCard title="Stock & Planning" icon="planning"
-            href={`${root}/stock-planning?branch=${selected.id}${attention?.total ? "&filter=attention" : ""}`}
+          <TaskCard title="Stock planning" icon="planning"
+            href={`${root}/stock-planning?view=planning&branch=${selected.id}${attention?.total ? "&filter=attention" : ""}`}
             metric={attention && { count: attention.total, label: attention.total === 1 ? "item to review" : "items to review" }}
             action={attention?.total ? "Review flagged items" : "View stock planning"}>
             {attention?.total ? <span className={styles.overviewReasons} role="list" aria-label="Primary reason per item">
@@ -130,6 +176,9 @@ export default async function InventoryOverview({ params, searchParams }: {
           </TaskCard>
         </div>
       </section>}
+      {scope.canManage && <Suspense fallback={<p role="status">Loading recent transactions…</p>}>
+        <LatestTransactions slug={slug} branch={selected} day={day}/>
+      </Suspense>}
     </main>
   </>;
 }

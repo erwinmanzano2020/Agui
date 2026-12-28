@@ -2,38 +2,12 @@
 
 .app {
   --inventory-green: #125742;
-  --inventory-nav: #f1f6f2;
-  --inventory-selected: #deeee5;
-  display: grid;
-  grid-template-areas: "header header" "sidebar body";
-  grid-template-columns: 12.5rem minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  height: 100dvh;
-  background: var(--color-background);
-  color: var(--color-foreground);
+  --inventory-nav: color-mix(in srgb, var(--color-card) 96%, #45745c);
+  --inventory-link: #08634a;
+  --inventory-selected: #ddf0e7;
 }
-:global(.dark) .app { --inventory-nav: #1b2923; --inventory-selected: #254637; }
-.header {
-  grid-area: header;
-  display: flex;
-  align-items: center;
-  gap: .75rem;
-  min-height: 3.375rem;
-  padding: .375rem 1.125rem;
-  background: var(--inventory-green);
-  color: #fff;
-}
-.header strong { font-size: 1.0625rem; }
-.header > span:last-child { padding-inline-start: .75rem; border-inline-start: 1px solid #6e9a89; color: #e3f0e8; font-size: .8125rem; overflow-wrap: anywhere; }
-.sidebar { grid-area: sidebar; min-height: 0; overflow: auto; border-inline-end: 1px solid var(--color-border); background: var(--inventory-nav); padding: .625rem; }
-.sidebar nav { display: grid; gap: .1875rem; }
-.sidebar a { display: flex; align-items: center; gap: .625rem; min-height: 2.75rem; border-radius: .375rem; padding: .5rem .625rem; color: inherit; font-size: .875rem; }
-.sidebar a:hover, .sidebar a[aria-current="page"] { background: var(--inventory-selected); }
-.sidebar a[aria-current="page"] { font-weight: 700; box-shadow: inset 3px 0 var(--inventory-green); }
-.sidebar .workspaceBack { margin-block-end: .4375rem; border-bottom: 1px solid var(--color-border); border-radius: 0; font-weight: 650; }
-.sidebar svg { inline-size: 1.0625rem; block-size: 1.0625rem; flex: none; }
-.count { margin-inline-start: auto; padding-inline: .4375rem; border-radius: 1rem; background: #ffe5b5; color: #654011; }
-.body { grid-area: body; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-block-start: 4.25rem; background: var(--color-background); }
+:global(.dark) .app { --inventory-nav: #1b2923; --inventory-selected: #254637; --inventory-link:#a6dfc7; }
+.company { max-width:20vw; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:.8125rem; }
 .toolbar { position: sticky; inset-block-start: 0; z-index: 5; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; min-height: 3.5rem; padding: .625rem 1.125rem; border-bottom: 1px solid var(--color-border); background: var(--color-card); }
 .toolbar h1 { font-size: 1.25rem; line-height: 1.25; font-weight: 700; }
 .content { padding: 1rem 1.125rem 1.5rem; }
@@ -44,8 +18,6 @@
 .card:hover { background: var(--inventory-nav); }
 .card[data-pending="true"] { background: var(--inventory-nav); }
 .card strong { font-size: 1.5rem; line-height: 1.15; }
-.overviewBranchForm { display: flex; align-items: center; gap: .5rem; max-width: 100%; }
-.overviewBranchForm select { width: auto; min-width: 0; max-width: min(42vw, 16rem); }
 .overviewSection + .overviewSection { margin-block-start: 1.25rem; }
 .overviewLead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; min-height: 2.75rem; margin-block-end: .5rem; }
 .overviewLead h2 { font-size: 1.125rem; line-height: 1.35; font-weight: 700; overflow-wrap: anywhere; }
@@ -106,15 +78,43 @@
 .table td:last-child { font-variant-numeric: tabular-nums; }
 .table thead th { font-size: .8125rem; }
 @media (max-width: 48rem) {
-  .app { grid-template-areas: "header" "sidebar" "body"; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; height: auto; min-height: 100dvh; }
   .overviewTasks { grid-template-columns: minmax(0,1fr); }
-  .sidebar { overflow-x: auto; border-inline-end: 0; border-bottom: 1px solid var(--color-border); padding: .25rem .5rem; }
-  .sidebar nav { display: flex; width: max-content; }
-  .sidebar .workspaceBack { margin: 0; border: 0; }
-  .sidebar a { white-space: nowrap; }
-  .body { overflow: visible; }
   .content table thead { position: static; }
   .countTable { overflow-x: auto; }
   .countTable table { min-width: 30rem; }
   .table :is(th,td) { padding-inline: .375rem; }
 }
+
+.content .table .logType { display:block; font-size:.78rem; color:var(--frame-muted); }
+.logSearch, .logSearch label { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; font-size:.875rem; }
+.logSearch { flex:1 1 48rem; max-width:55rem; justify-content:flex-end; }
+.logSearch :is(a,button) { white-space:nowrap; flex:none; }
+.logSearch input { padding:.4rem .55rem; border-radius:.45rem; min-height:2.4rem; border:1px solid var(--color-border); background:var(--color-card); min-width:0; }
+.logSearch input[type=search] { width:min(16rem,100%); flex:1 1 9rem; }
+@media (max-width: 76rem) { .toolbar:has(.logSearch) { position:static; } .toolbar:has(.logSearch) + section table thead { top:0; } }
+
+.recent a { display:grid; grid-template-columns:24px 1fr 8rem 10rem auto; gap:.75rem; align-items:center; padding:.8rem .6rem; font-size:.9rem; border-bottom:1px solid var(--color-border); }
+.recent a:hover { background:var(--inventory-nav); }
+.recent svg,.recent a strong { color:var(--inventory-link); }
+.recent time { text-align:right; }
+@media(max-width:48rem){
+  .recent a { grid-template-columns:20px 1fr auto; gap:.4rem; }
+  .recent a span { display:none; }
+  .recent time { max-width:7rem; font-size:.8rem; }
+}
+
+.productList table { table-layout:fixed; }
+.productList th:first-child { width:25%; }
+.productList th:last-child { width:30%; }
+.productList td:last-child a { text-decoration:none; }
+.productList :is(td,th):nth-child(5):not(:last-child) { text-align:right; }
+@media(max-width:76rem){
+  .productList { overflow-x:auto; }
+  .productList table { min-width:65rem; }
+  .content .productList thead { position:static; }
+}
+
+.table td a.logLink { display:flex; flex-direction:column; justify-content:center; min-height:44px; text-decoration:none; }
+.logLink span:first-child { color:var(--inventory-link); font-weight:600; }
+.logLink:hover span:first-child { text-decoration:underline; }
+.table td:has(.logLink) { padding-block:.25rem; }

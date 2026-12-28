@@ -12,6 +12,7 @@ import { saveProcessingSchedule } from "./actions";
 import type { PickerProduct } from "../types";
 import { StationDialog } from "../station-dialog";
 import { stationControl, stationPrimary, stationSecondary } from "../station-controls";
+import type { Report } from "./stock-report";
 import { PlanningSummary } from "./planning-summary-view";
 import { DailyUsage, ForecastSource, PlanningForm, SupplyActions } from "./planning-controls";
 import { addPlanningDays } from "./forecast";
@@ -191,67 +192,46 @@ function ProductPlanning({ slug, data, product, requestId, receipt, catalogItem,
   </StationDialog>;
 }
 
-export function PlanningBoard({ slug, data, initialFilter, initialItem, requestId, receipt, receiptProducts, catalog, groups, initialGroup, templates, showSettings, layout, weights, lead }: {
-  initialFilter: "all" | "attention";
+export function PlanningBoard({ slug, data, report, initialItem, requestId, receipt, receiptProducts, catalog, groups, initialGroup, templates, showSettings, layout, weights, lead }: {
+  report: Report;
   slug: string; data: StockPlanning; initialItem?: string; requestId: string; receipt: string | null; receiptProducts: string[]; catalog: PickerProduct[]; groups: PlanningGroup[]; templates: ProcessingData["templates"]; initialGroup?: string; showSettings?: boolean; layout?: PickerLayout; weights: PlanningWeights; lead: Record<string, number>;
 }) {
-  const [filter, setFilter] = useState<"all" | "attention" | "missing">(initialFilter);
   const [usage, setUsage] = useState<{ product?: string }>();
-  const hasDataGap = (item: PlanningProduct) => (item.available !== null || item.usageDays > 0 || item.supply.length > 0)
-    && item.dailyUse === null;
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | undefined>(initialItem);
   const product = data.products.find((item) => item.id === selected);
   const catalogById = new Map(catalog.map((entry) => [entry.id, entry]));
   const calculate = planningCoverage(catalog, groups, weights, lead);
   const rows = data.products.map((item) => ({ item, coverage: calculate(item, data.today) }));
-  const attention = rows.filter((row) => row.coverage.attention).length;
-  const missing = rows.filter((row) => hasDataGap(row.item)).length;
   const receiptsByProduct = new Set(receiptProducts);
   const search = query.trim().toLowerCase().split(/\s+/);
-  const visible = rows.filter(({ item, coverage }) =>
+  const visible = rows.filter(({ item }) =>
     (!receipt || receiptsByProduct.has(item.id))
-    && (filter === "all" || (filter === "attention" ? coverage.attention : hasDataGap(item))) && search.every((term) => {
+    && search.every((term) => {
       const product = catalogById.get(item.id);
       return [item.name, item.sku, product?.section, product?.brand, product?.form, product?.product_line]
         .join(" ").toLowerCase().includes(term);
     }));
-  if (filter === "attention") visible.sort((a, b) => Number(b.coverage.outOfStock) - Number(a.coverage.outOfStock) ||
-    (a.coverage.shortage ?? Infinity) - (b.coverage.shortage ?? Infinity) || a.item.name.localeCompare(b.item.name));
-
-  return <section className="space-y-3" aria-labelledby="coverage-title">
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h2 id="coverage-title" className="text-2xl font-semibold">Stock coverage at {data.branch.name}</h2>
-        <p className="text-sm text-muted-foreground">{data.source === "dispatch"
-          ? "Estimated from recent Send Stock dispatches."
-          : "Estimated from recorded daily sales or usage."}</p>
-        <p className="text-sm text-muted-foreground">Shortage watch covers 7 days or through the next confirmed arrival, whichever is later.</p>
-      </div>
-      {!receipt && data.source === "recorded" && <button type="button" className={stationPrimary} onClick={() => setUsage({})}>
-        Record daily usage
-      </button>}
+  const dialogs = <>
+    {product && !usage && <ProductPlanning weights={weights} lead={lead} key={product.id} slug={slug} data={data} product={product} requestId={requestId}
+      receipt={receipt} catalogItem={catalogById.get(product.id)} catalog={catalog} templates={templates}
+      group={groups.find((group) => group.id === catalogById.get(product.id)?.group_id)} recordUsage={() => setUsage({ product: product.id })} close={() => setSelected(undefined)} />}
+    {usage && <DailyUsage slug={slug} data={data} catalog={catalog} focusProduct={usage.product} close={() => setUsage(undefined)} />}
+  </>;
+  const back = <Link className="font-medium underline" href={`/company/${slug}/operations/stock-planning?branch=${data.branch.id}&view=planning`}>Back to planning</Link>;
+  if (showSettings && !receipt) return <div className="space-y-4 p-5">{back}<ForecastSource slug={slug} data={data} initiallyOpen /></div>;
+  if (!receipt) return <>
+    <PlanningSummary slug={slug} data={data} groups={groups} catalog={catalog} layout={layout} weights={weights} lead={lead}
+      report={report} initialGroup={initialGroup} openProduct={setSelected} recordUsage={() => setUsage({})} />
+    {dialogs}
+  </>;
+  return <section className="space-y-3 p-4" aria-label="Match receipt">
+    <div className={panel + " flex flex-wrap items-center justify-between gap-2"}>
+      <strong>Match receipt {receipt.slice(0, 8).toUpperCase()}</strong>{back}
     </div>
-    {receipt ? <div className={panel + " flex flex-wrap items-center justify-between gap-2"}>
-      <strong>Match receipt {receipt.slice(0, 8).toUpperCase()}</strong>
-      <Link className="font-medium underline" href={`/company/${slug}/operations/stock-planning?branch=${data.branch.id}`}>Back to planning</Link>
-    </div> : <>
-      <div className="flex flex-wrap gap-2" aria-label="Coverage filter" role="group">
-        <button className={stationSecondary + " hq-choice"} aria-pressed={filter === "attention"} onClick={() => setFilter("attention")}>
-          Needs Attention · {attention}
-        </button>
-        <button className={stationSecondary + " hq-choice"} aria-pressed={filter === "missing"} onClick={() => setFilter("missing")}>
-          Needs data · {missing}
-        </button>
-        <button className={stationSecondary + " hq-choice"} aria-pressed={filter === "all"} onClick={() => setFilter("all")}>All products</button>
-      </div>
-      <ForecastSource slug={slug} data={data} initiallyOpen={showSettings} />
-    </>}
     <input type="search" className={stationControl + " bg-card"} aria-label="Search planning products" placeholder="Search by product name or SKU"
       value={query} onChange={(event) => setQuery(event.target.value)} />
-    {!receipt && <PlanningSummary slug={slug} today={data.today} groups={groups} products={data.products} catalog={catalog} layout={layout} weights={weights} lead={lead} source={data.source}
-      visibleIds={new Set(visible.map(({ item }) => item.id))} initialGroup={initialGroup} openProduct={setSelected} />}
-    {receipt && (visible.length ? <div className="overflow-x-auto rounded-xl border border-border bg-card">
+    {visible.length ? <div className="overflow-x-auto rounded-xl border border-border bg-card">
       <table className="w-full min-w-[44rem] text-left">
         <thead className="border-b border-border bg-[var(--hq-soft)]">
           <tr>{["Product","Available","Days on hand","Next confirmed","Next action"].map((label) => <th scope="col" key={label} className="p-3">{label}</th>)}</tr>
@@ -274,31 +254,12 @@ export function PlanningBoard({ slug, data, initialFilter, initialItem, requestI
               <small className="block text-muted-foreground">{supplyLabel(coverage.next)} · {quantityLabel(coverage.next.quantity, coverage.next.unit, catalogById.get(item.id))}</small>
             </> : "None confirmed"}</td>
             <td className="p-3">
-              {receipt ? <button type="button" className={stationSecondary} onClick={() => setSelected(item.id)}>Review match</button>
-                : coverage.attention ? <>
-                <strong className="block text-amber-800 dark:text-amber-300">
-                  {coverage.outOfStock ? "Out of stock" : coverage.shortage !== null
-                    ? `May run short ${dateLabel(addPlanningDays(data.today, Math.floor(coverage.shortage)))}`
-                    : coverage.overdue ? "Supply overdue" : "Check units"}
-                </strong>
-                {coverage.next && (coverage.shortage !== null || coverage.outOfStock) && <small className="block">
-                  {supplyLabel(coverage.next)} · {dateLabel(coverage.next.day)}
-                </small>}
-                <button type="button" className="min-h-11 text-left font-medium underline" onClick={() => setSelected(item.id)}>
-                  {coverage.next?.kind === "batch" ? "Review batch timing" : coverage.next || coverage.overdue ? "Review delivery" : "Review stock"}
-                </button>
-              </> : coverage.coveredThrough ? <span>
-                Covered through {dateLabel(coverage.coveredThrough)}{coverage.includesSupply && <small className="block">With confirmed supply</small>}
-              </span> : data.source === "recorded" && item.dailyUse === null ? <button type="button"
-                className="min-h-11 text-left font-medium underline" onClick={() => setUsage({ product: item.id })}>Record usage</button> : "No forecast"}
+              <button type="button" className={stationSecondary} onClick={() => setSelected(item.id)}>Review match</button>
             </td>
           </tr>)}
         </tbody>
       </table>
-    </div> : <p role="status" className={panel}>No open confirmations match this receipt.</p>)}
-    {product && !usage && <ProductPlanning weights={weights} lead={lead} key={product.id} slug={slug} data={data} product={product} requestId={requestId}
-      receipt={receipt} catalogItem={catalogById.get(product.id)} catalog={catalog} templates={templates}
-      group={groups.find((group) => group.id === catalogById.get(product.id)?.group_id)} recordUsage={() => setUsage({ product: product.id })} close={() => setSelected(undefined)} />}
-    {usage && <DailyUsage slug={slug} data={data} catalog={catalog} focusProduct={usage.product} close={() => setUsage(undefined)} />}
+    </div> : <p role="status" className={panel}>No open confirmations match this receipt.</p>}
+    {dialogs}
   </section>;
 }

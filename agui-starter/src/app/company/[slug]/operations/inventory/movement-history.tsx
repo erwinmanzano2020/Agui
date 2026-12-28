@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { WorkspacePanel } from "@/components/layout/workspace-frame";
+import { movementPeriods } from "./movement-periods";
 import { ReprintDispatch } from "../reprint-dispatch";
 import type { Database, PhysicalCountHistory, ReturnDecisionHistory, StockReturnHistory } from "@/lib/db.types";
 import type { ProcessingData, WorkAction } from "@/lib/operations-processing.types";
 import type { HQDispatch } from "../types";
 import { describeReceivingDetails } from "../receiving-details";
-import { stationControl, stationPrimary, stationSecondary } from "../station-controls";
+import { stationPrimary, stationSecondary } from "../station-controls";
 import { formatNetKg } from "../quantity-format";
 import { InventoryToolbar } from "../inventory-workspace";
 import styles from "../inventory-workspace.module.css";
@@ -28,8 +30,8 @@ const businessDay = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeZ
 const dateValue = (value: string | undefined) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
 
 export function MovementHistory({ slug, root, filters, deliveries, releases, processing, imported, counts = [], returns = [], decisions = [], stockSummary }: {
-  stockSummary: React.ReactNode;
   slug: string; root: string; filters: MovementFilters; deliveries: Delivery[]; releases: HQDispatch["releases"]; processing: ProcessingData; imported: ImportedMovement[];
+  stockSummary: React.ReactNode;
   counts?: PhysicalCountHistory[]; returns?: StockReturnHistory[]; decisions?: ReturnDecisionHistory[];
 }) {
   const branches = new Map(processing.branches.map((branch) => [branch.id, branch.name]));
@@ -80,23 +82,22 @@ export function MovementHistory({ slug, root, filters, deliveries, releases, pro
       title: `Released to ${entry.destination}`, branch: entry.branch, at: entry.released_at,
       returnHref: `${root}/inventory/returns/${entry.id}`,
       detail: [entry.dispatcher && `Released by ${entry.dispatcher}`, entry.handoff && `${entry.handoff.mode === "delivery" ? "Delivery" : "Pickup"} · ${entry.handoff.to}`].filter(Boolean).join(" · "),
-      items: entry.lines.map((item) => ({ name: item.name, amount: `âˆ’${item.display}` })),
+      items: entry.lines.map((item) => ({ name: item.name, amount: `−${item.display}` })),
     })),
     ...processing.history.map((entry): Entry => ({
       key: `legacy-processing/${entry.id}`, reference: entry.id, kind: "processing",
       title: `Batch finished · ${entry.name}`, branch: entry.branch, at: entry.posted_at, detail: entry.processors.join(", "),
-      items: entry.lines.map((item) => ({ name: item.product_name, amount: `${item.quantity < 0 ? "âˆ’" : "+"}${item.entered_display}` })),
+      items: entry.lines.map((item) => ({ name: item.product_name, amount: `${item.quantity < 0 ? "−" : "+"}${item.entered_display}` })),
     })),
     ...processing.work.flatMap((work) => work.events.map((event): Entry => ({
       key: `processing/${work.id}/${event.sequence}`, reference: work.id, kind: "processing",
       title: `${actions[event.action]} · ${work.name}`, branch: branches.get(work.branch_id) ?? "Branch",
       at: event.recorded_at, detail: [event.stage, ...event.processors].filter(Boolean).join(" · "), note: event.note,
-      items: event.lines.map((item) => ({ name: item.name, amount: `${item.kind === "hold" ? "âˆ’" : "+"}${item.display}` })),
+      items: event.lines.map((item) => ({ name: item.name, amount: `${item.kind === "hold" ? "−" : "+"}${item.display}` })),
     }))),
   ];
-  const branchChoices = [...new Set(entries.map((entry) => entry.branch))].sort((a, b) => a.localeCompare(b));
   const selectedKind = typeof filters.kind === "string" && Object.prototype.hasOwnProperty.call(kinds, filters.kind) ? filters.kind : "";
-  const selectedBranch = typeof filters.branch === "string" && branchChoices.includes(filters.branch) ? filters.branch : "";
+  const selectedBranch = typeof filters.branch === "string" ? filters.branch : "";
   const query = typeof filters.q === "string" ? filters.q.trim().slice(0, 120) : "";
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const from = dateValue(filters.from);
@@ -114,14 +115,39 @@ export function MovementHistory({ slug, root, filters, deliveries, releases, pro
   for (const [key, value] of Object.entries({ kind: selectedKind, branch: selectedBranch, q: query, from, to })) {
     if (value) state.set(key, value);
   }
-  const listHref = `${root}/inventory${state.size ? "?" + state : ""}#movement-history`;
+  const listHref = `${root}/inventory${state.size ? "?" + state : ""}`;
   const selected = typeof filters.movement === "string"
     ? matches.find((entry) => entry.key === filters.movement || entry.reference === filters.movement) : undefined;
 
+  function filteredHref(changes: Record<string, string>) {
+    const next = new URLSearchParams(state);
+    for (const [field, value] of Object.entries(changes)) {
+      if (value) next.set(field, value); else next.delete(field);
+    }
+    return `${root}/inventory?${next}`;
+  }
+  const { today, windows } = movementPeriods(new Date(), {});
+  const panel = <WorkspacePanel>
+    <section><h2>Transaction type</h2>
+      <Link href={filteredHref({kind:""})} aria-current={!selectedKind ? "page" : undefined}>All transactions</Link>
+      {Object.entries(kinds).map(([kind, label]) => <Link key={kind} href={filteredHref({kind})}
+        aria-current={selectedKind === kind ? "page" : undefined}>{label}</Link>)}
+    </section>
+    <section><h2>Period</h2>
+      <Link href={filteredHref({from:"",to:""})} aria-current={!from && !to ? "page" : undefined}>All dates</Link>
+      {windows.filter(w => w.id !== "weekday").map(w => {
+        const start = w.start.slice(0,10);
+        const end = w.id === "today" ? today : businessDay.format(new Date(Date.parse(w.end) - 1));
+        return <Link key={w.id} href={filteredHref({from:start,to:end})}
+          aria-current={from === start && to === end ? "page" : undefined}>{w.label}</Link>;
+      })}
+    </section>
+  </WorkspacePanel>;
   if (selected) return <>
-    <InventoryToolbar title="Movement Details">
+    {panel}
+    <InventoryToolbar title="Transaction details">
       <div className="flex flex-wrap gap-2">
-        <Link href={listHref} className={stationSecondary}>← Back to movements</Link>
+        <Link href={listHref} className={stationSecondary}>← Back to transactions</Link>
         {selected.returnHref && <ReprintDispatch slug={slug} releaseId={selected.reference} />}
       </div>
     </InventoryToolbar>
@@ -145,53 +171,39 @@ export function MovementHistory({ slug, root, filters, deliveries, releases, pro
   </>;
 
   return <>
-    <InventoryToolbar title="Movement records">
-      <Link className={stationSecondary} href={`${root}/inventory/movements`}>Movement summary</Link>
-      <Link className={stationSecondary} href={`${root}/staff-station`}>Receive stock</Link>
+    {panel}
+    <InventoryToolbar title="Transactions">
+      <form key={state.toString()} action={`${root}/inventory`} className={styles.logSearch}>
+        {selectedBranch && <input type="hidden" name="branch" value={selectedBranch} />}
+        {selectedKind && <input type="hidden" name="kind" value={selectedKind}/>}
+        <input aria-label="Search transactions" name="q" type="search" maxLength={120} defaultValue={query} placeholder="Product, reference or destination" />
+        <label>From <input type="date" name="from" defaultValue={from} /></label>
+        <label>To <input type="date" name="to" defaultValue={to} /></label>
+        <button className={stationPrimary}>Search</button>
+        {(query || selectedKind || from || to) && <Link className={stationSecondary} href={filteredHref({kind:"",q:"",from:"",to:""})}>Clear filters</Link>}
+      </form>
     </InventoryToolbar>
     <section id="movement-history" aria-label="Movement history" className={styles.content + " space-y-3"}>
       {stockSummary}
-      <form key={state.toString()} action={`${root}/inventory#movement-history`} className="flex flex-wrap items-end gap-3">
-        <label className="min-w-40 flex-1 text-sm font-medium">Search movements
-          <input className={stationControl} name="q" type="search" maxLength={120} defaultValue={query} placeholder="Product, reference, or destination" />
-        </label>
-        <label className="text-sm font-medium">Task
-          <select name="kind" className={stationControl} defaultValue={selectedKind}>
-            <option value="">All tasks</option>
-            {Object.entries(kinds).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
-        </label>
-        <label className="text-sm font-medium">Branch
-          <select name="branch" className={stationControl} defaultValue={selectedBranch}>
-            <option value="">All branches</option>
-            {branchChoices.map((branch) => <option key={branch}>{branch}</option>)}
-          </select>
-        </label>
-        <label className="text-sm font-medium">From
-          <input type="date" name="from" className={stationControl} defaultValue={from} />
-        </label>
-        <label className="text-sm font-medium">To
-          <input type="date" name="to" className={stationControl} defaultValue={to} />
-        </label>
-        <button className={stationPrimary}>Search</button>
-        {!!state.size && <Link className={stationSecondary} href={`${root}/inventory#movement-history`}>Clear filters</Link>}
-      </form>
+      {filters.movement && <p role="status">Transaction unavailable in this selection.</p>}
+      {from && to && from > to && <p role="alert">Choose an end date on or after the start date.</p>}
       {matches.length ? <div className={styles.panel}>
         <table className={styles.table}>
-          <thead><tr><th scope="col">Movement</th><th scope="col">Branch</th><th scope="col">Date</th><th scope="col">Reference</th></tr></thead>
+          <thead><tr><th scope="col">Transaction</th><th scope="col">Branch</th><th scope="col">Date</th><th scope="col">Reference</th></tr></thead>
           <tbody>{matches.map((entry) => {
             const query = new URLSearchParams(state);
             query.set("movement", entry.key);
             return <tr key={entry.key}>
-              <td><Link href={`${root}/inventory?${query}#movement-history`}>{entry.title}</Link>
-                <span className="block text-xs text-muted-foreground">{kinds[entry.kind]}</span></td>
+              <td><Link className={styles.logLink} prefetch={false} href={`${root}/inventory?${query}`}>
+                <span>{entry.title}</span><span className={styles.logType}>{kinds[entry.kind]}</span>
+              </Link></td>
               <td>{entry.branch}</td>
               <td><time dateTime={entry.businessDate ?? entry.at}>{entry.businessDate ?? time.format(new Date(entry.at))}</time></td>
               <td className="font-mono">{entry.imported ? entry.reference : entry.reference.slice(0, 8).toUpperCase()}</td>
             </tr>;
           })}</tbody>
         </table>
-      </div> : <p role="status">{entries.length ? "No matching movements." : "No stock movements yet."}</p>}
+      </div> : <p role="status">{entries.length ? "No matching transactions." : "No stock movements yet."}</p>}
     </section>
   </>;
 }
