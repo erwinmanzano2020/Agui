@@ -1,6 +1,5 @@
 import { cache, type ReactNode } from "react";
 import { notFound } from "next/navigation";
-import { BusinessMark } from "@/components/ui/business-mark";
 import { loadBusinessBySlug } from "@/lib/workspaces/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { InventoryNavigation } from "./inventory-navigation";
@@ -15,17 +14,12 @@ export const inventoryWorkspaceData = cache(async (slug: string) => {
   return { house, supabase, scope: scope.data };
 });
 
-export async function InventoryWorkspace({ slug, children, pending, settings }: { slug: string; children: ReactNode; pending?: number; settings?: boolean }) {
+export async function InventoryWorkspace({ slug, children, pending }: { slug: string; children: ReactNode; pending?: number }) {
   const { house, scope } = await inventoryWorkspaceData(slug);
   const name = house.brand_name || house.name || slug;
   return <div className={styles.app} data-inventory-workspace>
-    <header className={styles.header}>
-      <BusinessMark name={name} url={house.logo_url} />
-      <strong>Inventory</strong>
-      <span>{name}</span>
-    </header>
-    <InventoryNavigation slug={slug} canManage={scope.canManage} pending={pending} settings={settings} />
-    <div className={styles.body} role="region" aria-label="Inventory content" tabIndex={0}>{children}</div>
+    <InventoryNavigation slug={slug} name={name} logo={house.logo_url} canManage={scope.canManage}
+      branches={scope.branches} pending={pending}>{children}</InventoryNavigation>
   </div>;
 }
 

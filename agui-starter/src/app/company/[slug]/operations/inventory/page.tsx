@@ -42,8 +42,10 @@ export default async function OperationsInventory({ params, searchParams }: {
   if (error || heldError || dispatch.error || processing.error || imported.error || counts.error || returns.error || (decisions.error && decisions.error.code !== "PGRST202") || !data || !heldData || !dispatch.data || !processing.data) {
     throw new Error("Could not load inventory.");
   }
-  const { balances, deliveries } = data as Inventory;
-  const held = heldData as HeldStock[];
+  const { deliveries } = data as Inventory;
+  const branch = typeof filters.branch === "string" ? filters.branch : "";
+  const balances = (data as Inventory).balances.filter(b => !branch || b.branch_name === branch);
+  const held = (heldData as HeldStock[]).filter(b => !branch || b.branch_name === branch);
   const production = processing.data as ProcessingData;
   const products = new Map(production.products.map((product) => [product.id, product]));
   const quantity = (id: string, value: number, unit: string) => {
@@ -68,8 +70,8 @@ export default async function OperationsInventory({ params, searchParams }: {
           <h2 id="stock-heading" className="text-lg font-semibold">Stock balance</h2>
           <p className="mt-1 text-sm">Available stock after receiving, processing, releases, and returns.</p>
           {balances.length === 0 ? <div className="mt-4 space-y-2">
-            <p>No stock has been received yet.</p>
-            <Link className="inline-flex min-h-11 items-center !text-[color:hsl(var(--fg-hsl))] underline" href={`${root}/staff-station`}>Receive your first delivery</Link>
+            <p>No stock balance for this selection.</p>
+            <Link className="inline-flex min-h-11 items-center !text-[color:hsl(var(--fg-hsl))] underline" href={`${root}/staff-station`}>Receive stock</Link>
           </div> : (
             <ul className="mt-3 divide-y divide-border">
               {balances.map((item) => (

@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
 import { requireAuth } from "@/lib/auth/require-auth";
 import { loadBusinessBySlug } from "@/lib/workspaces/server";
-import type { PhysicalCountWorkspace } from "@/lib/db.types";
-import { stationControl, stationSecondary } from "../station-controls";
+import type { PhysicalCountUnitWorkspace, PhysicalCountWorkspace } from "@/lib/db.types";
+import Link from "next/link";
+import { WorkspacePanel } from "@/components/layout/workspace-frame";
 import { PhysicalCountForm, PhysicalCountReview } from "./count-form";
 import { InventoryToolbar, InventoryWorkspace } from "../inventory-workspace";
 import styles from "../inventory-workspace.module.css";
@@ -10,9 +11,9 @@ import styles from "../inventory-workspace.module.css";
 export const dynamic = "force-dynamic";
 
 export default async function PhysicalCountPage({ params, searchParams }: {
-  params: Promise<{ slug: string }>; searchParams: Promise<{ branch?: string; product?: string }>;
+  params: Promise<{ slug: string }>; searchParams: Promise<{ branch?: string; product?: string; review?: string }>;
 }) {
-  const [{ slug }, { branch, product }] = await Promise.all([params, searchParams]);
+  const [{ slug }, { branch, product, review }] = await Promise.all([params, searchParams]);
   const root = `/company/${slug}/operations`;
   const query = new URLSearchParams();
   if (typeof branch === "string") query.set("branch", branch);
@@ -31,26 +32,28 @@ export default async function PhysicalCountPage({ params, searchParams }: {
     ? await supabase.rpc("operations_physical_count_unit_workspace", { p_house: house.id, p_branch: selected })
     : draft;
   if (workspace.error || !workspace.data) throw new Error("Could not load the branch count.");
-  const data = workspace.data;
+  const data: PhysicalCountUnitWorkspace = workspace.data;
   const focusProduct = data.products.find((item: import("@/lib/db.types").PhysicalCountProduct) => item.id === product)?.id;
+  const pending = data.pending.find(entry => entry.id === review);
   return <InventoryWorkspace slug={slug} pending={data.pending.length}>
-    <InventoryToolbar title={data.canManage ? "Count Review" : "Physical Count"}>
-    <form method="get" className="flex flex-wrap items-center gap-2">
-      <label className="flex items-center gap-2 text-sm font-semibold">Branch
-        <select className={stationControl} name="branch" required defaultValue={selected ?? ""}>
-          <option value="" disabled>Choose a branch</option>
-          {data.branches.map((location: { id: string; name: string }) => <option key={location.id} value={location.id}>{location.name}</option>)}
-        </select>
-      </label>
-      <button className={stationSecondary}>Open branch</button>
-    </form>
-    </InventoryToolbar>
+    <InventoryToolbar title={data.canManage ? "Count review" : "Physical count"}><span>{data.pending.length} pending</span></InventoryToolbar>
+    <WorkspacePanel>
+      {data.canManage && <section><h2>Pending review</h2>
+        {data.pending.map(entry => <Link key={entry.id} aria-current={review===entry.id?"page":undefined}
+          href={root + "/physical-count?branch=" + selected + "&review=" + entry.id + "#pending-review"}>
+          <span>{entry.id.slice(0,8).toUpperCase()}<small className="block">{entry.countedBy} · {new Intl.DateTimeFormat("en-PH",{timeStyle:"short",timeZone:"Asia/Manila"}).format(new Date(entry.submittedAt))}</small></span>
+        </Link>)}
+        {!data.pending.length && <p className="px-3 text-sm text-muted-foreground">No counts pending</p>}
+        {review && <Link href={root + "/physical-count?branch=" + selected}>All counts</Link>}
+      </section>}
+      <section><h2>Stock count</h2><a href="#count-stock">Count stock</a></section>
+    </WorkspacePanel>
     <div className={styles.content + " space-y-4"}>
     {!data.branches.length && <p role="status">You need an assigned branch to count stock.</p>}
     {selected && data.canManage && <section id="pending-review" className="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-5">
       <h2 className="text-lg font-semibold">Pending review</h2>
       {data.pending.length
-        ? data.pending.map((entry: import("@/lib/db.types").PhysicalCountWorkspace["pending"][number]) => <PhysicalCountReview key={entry.id} slug={slug} entry={entry} />)
+        ? (pending ? [pending] : data.pending).map((entry) => <PhysicalCountReview key={entry.id} expanded={entry.id===review} slug={slug} entry={entry} />)
         : <p className="text-sm text-muted-foreground">No counts waiting for review.</p>}
     </section>}
     {selected && <PhysicalCountForm key={selected + "/" + (focusProduct ?? "")} slug={slug} branch={selected} focusProduct={focusProduct} request={crypto.randomUUID()} products={data.products} />}

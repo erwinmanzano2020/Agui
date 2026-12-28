@@ -104,10 +104,10 @@ export function PhysicalCountForm({ slug, branch, request, products, focusProduc
   </section>;
 }
 
-export function PhysicalCountReview({ slug, entry }: { slug: string; entry: PhysicalCountWorkspace["pending"][number] }) {
+export function PhysicalCountReview({ slug, entry, expanded }: { expanded?: boolean; slug: string; entry: PhysicalCountWorkspace["pending"][number] }) {
   const [result, review, pending] = useActionState(reviewPhysicalCount.bind(null, slug, entry.id), {});
   const hasWeights = entry.lines.some((line) => line.tracksWeight);
-  return <details className="rounded-lg border border-border p-3">
+  return <details open={expanded || undefined} className="rounded-lg border border-border p-3">
     <summary className="cursor-pointer py-2 font-medium">
       {entry.countedBy} · {entry.lines.length} products · {entry.id.slice(0, 8).toUpperCase()}
     </summary>
