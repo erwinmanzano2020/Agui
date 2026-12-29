@@ -19,8 +19,8 @@
 | Project / Phase | Agui / Operations, Inventory Control Center |
 | Gate / Slice | Release 3, owner approved 2026-12-29 |
 | Work Class | CONTROLLED |
-| Status | Release candidate, deployment authorized subject to verification |
-| PR Number / URL | Pending — not yet independently verified |
+| Status | Migration live, application checks in progress |
+| PR Number / URL | [#547](https://github.com/erwinmanzano2020/Agui/pull/547) |
 | Base Branch | main |
 | Expected Hosted Base SHA | b280f3166731a1942d02581d79e87617aafc1269 |
 | Local Completion SHA | To be recorded with the verified PR head |
@@ -28,7 +28,7 @@
 | Canonical Documents Read | Agui Development Operating Principles, Agui Roadmap Plan, contributor guidelines and Project Control sync protocol |
 | Canonical Documents Changed | Agui Roadmap Plan and this evidence note |
 | Runtime / Code Surfaces Changed | ICC processing and touch controls, Inventory navigation, stock summary, count entry, history, stock card, monitoring and reporting |
-| Database / Migration Surfaces | 20261229010000_operations_trace.sql, private output_corrections and output_links, authenticated operations_inventory_trace and operations_correct_output, DB types and rollback SQL |
+| Database / Migration Surfaces | 20261229104543_operations_trace.sql, private output_corrections and output_links, authenticated operations_inventory_trace and operations_correct_output, DB types and rollback SQL |
 | Authorization / Tenancy / Identity Impact | Existing manager checks in server and database. Branch checked within house. Explicit grants, private table RLS, no direct client access. No identity, route guard, frozen contract or service credential changes |
 | Owner Decisions Applied | Owner approved reconciliation, migration and production rollout on 2026-12-29. Leave disputed output and existing stock unchanged |
 | New Decisions Proposed | Initial discrepancy thresholds subject to pilot feedback |
@@ -36,7 +36,7 @@
 | Known Limitations | Manual count matching requires the documented reference format. No invented weights, labor hours or cost allocations. No change to receiving, sending or stock valuation calculations |
 | Project Control Tabs To Update | Roadmap, active slice, verification and risks at the next authorized sync |
 | Suggested Project Control Status | Production candidate, verify before activation |
-| Next Authorized Action | Verify the isolated candidate, apply the additive migration, release and check stock in read-only mode |
+| Next Authorized Action | Verify the final candidate against main and release the app. Check live balances read-only. |
 | Scope Deviations | None. POS, HR, Finance, pricing and color coding remain outside this slice |
 | Stop Conditions Encountered | No live stock corrections authorized |
 
@@ -66,6 +66,13 @@ After any local data refresh, verify the test owner can resolve its own existing
 The candidate takes the Release 3 files only. Preserve the production restriction of template-specific material and output lists to batches with a template. In particular, resuming a custom batch must still allow the operator to pick products. No local account changes or development-only route changes ship with it.
 
 A separate local database rehearsed the migration and all 31 Operations SQL fixtures with rollback. Nine older fixtures expect the original Main Branch name. The tests provided that name only inside their own transactions. The local database had older paired dispatch and processing routines. The rehearsal used the definitions from the deployed migrations, with matching production function bodies. The 184 referenced column and function signatures matched. The local copy omitted unrelated hosted extensions and ownership settings. No application changes to those components are included.
+
+### Release evidence · 2026-12-29
+
+- PR #547 at 0fae69a17eb96b7f662d185fc94999f2835b8c37 passed GitHub lint, typecheck, production build, 1,054 tests and Vercel preview. Windows also passed all 1,054 tests with the process timezone set to UTC. One unchanged POS timezone test failed under local time. No POS code changed.
+- This branch uses the production Turbopack build. The separate Windows Webpack check still fails on the pre-existing Alliances route parameter type inherited from main. The unrelated local adapters were excluded.
+- The additive migration was applied once and recorded under the hosted timestamp. Immediately after the migration the scoped production ledger reconciled 501 rows across 98 HQ product balances. All balances matched the pre-migration snapshot. One earlier count was linked, no new corrections were present and the disputed batch was left alone. No inventory backfill ran.
+- The application rollback target is the previous production deployment of b280f316. Keep the additive tables and correction links intact during an application rollback.
 
 ### Deployment checks
 
