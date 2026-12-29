@@ -1,0 +1,40 @@
+.body {padding: 1rem 1.25rem 3rem; font-size:.925rem; font-variant-numeric:tabular-nums;display:grid;gap:1rem;min-width:0;grid-template-columns:minmax(0,1fr)}
+.body a,.fix summary {color:var(--inventory-link);font-weight:600;cursor:pointer;text-underline-offset:3px}
+.body a:hover,.fix summary:hover {text-decoration:underline}
+.body h2 {font-size:1.08rem;font-weight:650}
+.body h3 {font-size:.96rem;font-weight:650}
+.body small {display:block;color:var(--color-muted-foreground);font-size:.81rem}
+.body button,.body input:not([type=checkbox]),.body select {border:1px solid var(--color-border);border-radius:.5rem;background:var(--color-card);padding:.45rem .65rem;min-height:2.6rem;min-width:0;max-width:100%;font-size:.925rem}
+.body button {background:var(--inventory-green);color:white;font-weight:600;padding-inline:1rem}
+.body button:disabled {opacity:.55}
+.body label {display:grid;gap:.2rem;max-width:100%;font-size:.8rem;font-weight:550}
+.body label:has(input[type=checkbox]) {display:flex;gap:.5rem}
+.filters {display:flex;flex-wrap:wrap;gap:.625rem;align-items:end}
+.filters label {max-width:min(21rem,100%)}
+.stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(10rem,100%),1fr));gap:1px;border:1px solid var(--color-border);border-radius:.6rem;overflow:hidden;background:var(--color-border)}
+.stats>div {background:var(--color-card);padding:.75rem 1rem}
+.stats strong {display:block;margin-top:.2rem;font-size:1.08rem}
+.body table {width:100%;border-collapse:separate;border-spacing:0;background:var(--color-card);font-size:.875rem}
+.body td,.body th {text-align:left;vertical-align:top;border-bottom:1px solid var(--color-border);padding:.65rem .75rem;overflow-wrap:anywhere}
+.body th {position:sticky;top:3.5rem;background:var(--inventory-nav);z-index:1}
+.body .num {text-align:right;white-space:nowrap}
+.body tr:hover td {background:var(--inventory-nav)}
+.body tr:target td {background:var(--inventory-selected)}
+.body tr {scroll-margin-top:7rem}
+.body section {border:1px solid var(--color-border);border-radius:.6rem;background:var(--color-card);padding:.9rem;display:grid;gap:.75rem;min-width:0}
+.body [role=alert] {color:#b4412c}
+.fix form {display:grid;gap:.625rem;padding:.75rem 0;max-width:32rem}
+@media(max-width:960px) {
+  .sheet {overflow-x:auto}
+  .body table {min-width:46rem}
+  .body th {position:static}
+  .body {padding:.8rem}
+}
+@media print {
+  .body :is(.filters,.fix,button) {display:none}
+  :global(body):has(.body) *:has(.body) {height:auto!important;max-height:none!important;overflow:visible!important;display:block!important}
+  :global(body):has(.body) :is(nav,aside,header:not(:has(h1))) {display:none}
+  .body th {position:static}
+  .sheet {overflow:visible}
+  .body table {min-width:0;font-size:9pt}
+}

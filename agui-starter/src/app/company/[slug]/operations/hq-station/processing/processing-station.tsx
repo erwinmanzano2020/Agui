@@ -7,6 +7,7 @@ import type { ProcessingData, WorkAction, WorkBatch, WorkRequest } from "@/lib/o
 import type { PickerProduct } from "../../types";
 import { StationDialog, stationControl, stationPrimary, stationSecondary } from "../../station-dialog";
 import { productUnits, showQuantities, type StockLine } from "../../station-quantity";
+import { planOutput, type OutputMode } from "./output-plan";
 import { BatchPicker, BatchRows } from "./batch-entries";
 import { TemplateForm, TemplateVariants } from "./template-form";
 import { saveWork } from "./actions";
@@ -118,6 +119,8 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
     ?? template?.outputs ?? (template ? [template.output] : undefined);
   const allowedMaterials = (batch?.template ? batch.allowedMaterials : undefined) ?? template?.materials;
   const ongoing = data.work.filter((item) => item.status === "open");
+  const [outputMode, setOutputMode] = useState<OutputMode>(null);
+  const plan = planOutput(batch?.events ?? [], outputs, outputMode);
   const hasReady = Boolean(batch?.events.some((event) => event.lines.some((line) => line.kind === "ready")));
   const held = new Map(batch?.held.map((line) => [line.product, { quantity: line.quantity, unit: line.unit }]) ?? []);
   const available = new Map(data.balances.filter((line) => line.branch_id === draft?.branch)
@@ -134,6 +137,7 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
   function clearDraft() {
     setMaterials([]);
     setOutputs([]);
+    setOutputMode(null);
     setReturns([]);
     setReturning(false);
     setPeople([]);
@@ -200,6 +204,13 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
       setPeopleOpen(true);
       return;
     }
+    if (draft.revision && batch?.revision !== draft.revision) {
+      setError("This batch changed. Reload before continuing.");
+      setStale(true);
+      router.refresh();
+      return;
+    }
+    if (plan.error) { setError(plan.error); return; }
     setError("");
     setDecision("check");
   }
@@ -210,7 +221,7 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
     setError("");
     const inputSide = action === "return" ? "returns" : "materials";
     const inputRows = ["progress", "complete", "return"].includes(action) ? allRows[inputSide].filter(hasAmount) : [];
-    const outputRows = ["ready", "complete"].includes(action) ? outputs.filter(hasAmount) : [];
+    const outputRows = ["ready", "complete"].includes(action) ? plan.additions : [];
     const focusAmount = (side: Side, row?: StockLine) => {
       const item = row ?? allRows[side][0];
       requestAnimationFrame(() => document.getElementById(item ? `${ids[side]}-${item.product.id}` : ids[side])?.focus());
@@ -299,7 +310,7 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
         setNotice(`${activity[review.p_action]} · ${draft.id.slice(0, 8).toUpperCase()}`);
         if (review.p_action === "complete" || review.p_action === "cancel") {
           if (review.p_action === "complete") {
-            setReceipt({ id: draft.id, name: draft.name, branch: branchNames.get(draft.branch) ?? "", finished: outputs.filter(hasAmount) });
+            setReceipt({ id: draft.id, name: draft.name, branch: branchNames.get(draft.branch) ?? "", finished: plan.additions });
           }
           clearDraft();
           setDraft(null);
@@ -316,6 +327,7 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
           else leaveDraft(true);
         }
         if (review.p_action === "ready") {
+          setOutputMode(null);
           const finished = allowedOutputs?.length === 1 ? products.get(allowedOutputs[0]) : undefined;
           setOutputs(finished ? [{ product: finished, entries: {} }] : []);
         }
@@ -438,6 +450,7 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
       </section>}
       {view === "history" && <section className={panel}>
         <h2 className="text-xl font-semibold">Processing history</h2>
+        {data.can_manage && !device && <a className="font-medium underline" href={"/company/"+slug+"/operations/inventory/trace?view=history"}>History &amp; Correction</a>}
         {data.work.every((item) => item.status === "open") && !data.history.length && <p>No closed batches yet.</p>}
         {data.work.filter((item) => item.status !== "open").map((item) => <details key={item.id} className="rounded-xl border border-border px-3 py-2">
           <summary className="cursor-pointer font-medium">{item.name} · {item.id.slice(0, 8).toUpperCase()} · {item.status}</summary>
@@ -500,17 +513,29 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
         </section>
       </div>}
       {draft.revision > 0 && <p className="text-sm text-muted-foreground">
-        Enter only the new materials used and the new output made since the last save.
+        Enter only newly used materials. Leave output blank to finish with no extra stock.
       </p>}
       <div className="grid gap-3 md:grid-cols-2">
         <BatchRows id={ids.materials} title="Materials used" rows={materials} stock={available}
           onPick={() => setPicker("materials")} addLabel="+ Add material"
           onChange={(line) => change("materials", line)}
           onRemove={(id) => setMaterials((rows) => rows.filter((row) => row.product.id !== id))} />
-        <BatchRows id={ids.outputs} title={draft.revision ? "New output" : "Output made"} rows={outputs}
+        <div className="min-w-0 space-y-2">
+        {hasReady && <fieldset className="space-y-2 rounded-xl border border-border bg-card p-3">
+          <legend className="px-1 font-semibold">What are you entering?</legend>
+          <div className="flex flex-wrap gap-2">
+            {(["additional", "total"] as const).map((mode) => <button key={mode} type="button"
+              className={outputMode === mode ? stationPrimary : stationSecondary} aria-pressed={outputMode === mode}
+              onClick={() => { setOutputMode(mode); setError(""); }}>{mode === "additional" ? "Extra output only" : "Total so far"}</button>)}
+          </div>
+          <p className="text-sm">{outputMode === "total" ? "Include previous output for each entered product. Only the difference goes into stock." : "Use extra output for this run or total for the entire batch."}</p>
+        </fieldset>}
+        <BatchRows id={ids.outputs} title={outputMode === "total" ? "Total made so far" : "Output made"} rows={outputs}
           addLabel="+ Add output" onPick={() => setPicker("outputs")}
           onChange={(line) => change("outputs", line)}
           onRemove={(id) => setOutputs((rows) => rows.filter((row) => row.product.id !== id))} />
+        {hasReady && plan.summary.map((line) => <p key={line} className="text-sm font-medium">{line}</p>)}
+        </div>
       </div>
       {returning && <BatchRows id={ids.returns} title="Stock to return" rows={returns} stock={held} addLabel=""
         onChange={(line) => change("returns", line)} />}
@@ -528,6 +553,8 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
             {!processors.length && <p className="self-center text-sm text-muted-foreground">Choose who worked on this batch.</p>}
             {processors.length > 0 && !hasNewMaterials && !hasNewOutput && !held.size && !hasReady &&
               <p className="self-center text-sm text-muted-foreground">Enter how much material you used.</p>}
+            {Boolean(draft.revision) && !hasNewMaterials && !hasNewOutput && !note.trim() &&
+              <button type="button" className={stationSecondary} disabled={pending} onClick={() => { leaveDraft(true); setView("new"); }}>Park & start another</button>}
             <button className={`${processingPrimary} min-w-36`} disabled={pending || stale} onClick={checkBatch}>Review</button>
           </>}
         </div>
@@ -578,8 +605,9 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
         <p className="text-sm text-muted-foreground">{draft?.name} · {branchNames.get(draft?.branch ?? "")}</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <ReviewCounts title="New materials used" rows={reviewCounts(materials)} />
-          <ReviewCounts title="New output" rows={reviewCounts(outputs)} output />
+          <ReviewCounts title="New output" rows={reviewCounts(plan.additions)} output />
         </div>
+        {hasReady && plan.summary.map((line) => <p className="text-sm font-medium" key={line}>{line}</p>)}
         <p className="text-sm"><strong>Processed by</strong> · {processors.join(", ")}</p>
         {device && <OperatorFields people={device.people} employee={employee} setEmployee={setEmployee}
           pin={pin} setPin={setPin} label="Recorded by" pending={pending} />}
@@ -593,7 +621,7 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
           {hasNewOutput && hasNewMaterials && <p className="text-sm">Save your materials first. Then you can add finished output to stock.</p>}
           {hasNewOutput && !hasNewMaterials && !held.size && !hasReady &&
             <p className="text-sm">Record the materials used before adding finished output to stock.</p>}
-          {hasNewOutput && !hasNewMaterials && Boolean(draft?.revision) && (held.size > 0 || hasReady) &&
+          {plan.additions.length > 0 && !hasNewMaterials && Boolean(draft?.revision) && (held.size > 0 || hasReady) &&
             <button className={`${processingPrimary} w-full`} onClick={() => reviewAction("ready")}>
               Mark output ready
             </button>}
@@ -612,13 +640,16 @@ export function ProcessingStation({ slug, data, initialView, initialBatch, devic
           {!!review.p_inputs.length && <ReviewCounts
             title={review.p_action === "return" ? "Returning to stock" : "Removing from stock"}
             rows={reviewCounts(review.p_action === "return" ? returns : materials)} />}
-          {!!review.p_outputs.length && <ReviewCounts title="Adding to stock" rows={reviewCounts(outputs)} output />}
+          {!!review.p_outputs.length && <ReviewCounts title="Adding to stock" rows={reviewCounts(plan.additions)} output />}
           {(review.p_action === "complete" || review.p_action === "cancel") && held.size > 0 && <ReviewCounts
             title={review.p_action === "cancel" ? "Returning to stock" : "Held materials to record as used"}
             rows={batch?.held.map((line) => ({
               id: line.product, name: products.get(line.product)?.name ?? "Material", amount: `${line.quantity} ${line.unit}`,
             })) ?? []} />}
         </div>
+        {hasReady && ["ready", "complete"].includes(review.p_action) && (plan.summary.length
+          ? plan.summary.map((line) => <p key={line} className="font-medium">{line}</p>)
+          : <p>Previously posted output stays in stock. No new output will be added.</p>)}
         {review.p_action === "complete" && <p>This will close the batch.</p>}
         {review.p_action === "ready" && <p>The output will be available to use or send. You can keep working on the batch.</p>}
         {review.p_action === "progress" && <p>{hasNewOutput

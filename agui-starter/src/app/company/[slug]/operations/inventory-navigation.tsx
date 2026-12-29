@@ -26,6 +26,8 @@ export function InventoryNavigation({ slug, name, logo, canManage, pending, bran
   const search = useSearchParams();
   const [badge, setBadge] = useState<number>();
   const home = `/company/${slug}`, root = home + "/operations", inventory = root + "/inventory";
+  const trace = pathname === inventory + "/trace";
+  const traceView = search.get("view") ?? "card";
   const log = pathname === inventory;
   const products = pathname?.startsWith(inventory + "/products") || pathname === inventory + "/picker-settings";
   const stock = pathname === root + "/stock-planning" || pathname === inventory + "/movements";
@@ -38,8 +40,8 @@ export function InventoryNavigation({ slug, name, logo, canManage, pending, bran
   const links = [
     { label: "Overview", href: inventory + "/overview" + branchId, active: overview },
     ...(canManage ? [
-      { label: "Stocks", href: root + "/stock-planning" + branchId, active: stock },
-      { label: "Transactions", href: history, active: log || !!pathname?.startsWith(inventory + "/returns/") },
+      { label: "Stocks", href: root + "/stock-planning" + branchId, active: stock || trace && traceView === "card" },
+      { label: "Transactions", href: history, active: log || trace && traceView !== "card" || !!pathname?.startsWith(inventory + "/returns/") },
     ] : []),
     { label: canManage ? "Count review" : "Physical count", href: root + "/physical-count" + branchId,
       active: count, badge: canManage ? pending ?? badge : undefined },
@@ -47,7 +49,7 @@ export function InventoryNavigation({ slug, name, logo, canManage, pending, bran
   ];
   function changeBranch(value: string) {
     const next = new URLSearchParams(search.toString());
-    for (const key of ["movement", "receipt", "item", "row", "period", "product", "review", "back"]) next.delete(key);
+    for (const key of ["movement", "receipt", "item", "row", "period", "product", "review", "back", "work"]) next.delete(key);
     if (value) next.set("branch", value); else next.delete("branch");
     router.push(pathname + "?" + next);
   }
@@ -56,6 +58,11 @@ export function InventoryNavigation({ slug, name, logo, canManage, pending, bran
       {productLinks.map(([suffix, label]) => <Link key={label} href={inventory + "/products" + suffix + branchId}
         aria-current={pathname === inventory + "/products" + suffix ? "page" : undefined}>{label}</Link>)}
       <Link href={inventory + "/picker-settings"}>Picker settings</Link>
+    </section>}
+    {canManage && <section><h2>Inventory reports</h2>
+      {([["card","Stock Card"],["history","History & Correction"],["alerts","Discrepancy Monitoring"],["report","Production Performance"]]).map(([v,label]) =>
+        <Link key={v} href={inventory+"/trace?view="+v+(branch?"&branch="+branch.id:"")} prefetch={false}
+          aria-current={trace && traceView===v?"page":undefined}>{label}</Link>)}
     </section>}
     <section><h2>Shortcuts</h2>
       {canManage && stock && <Link href={root + "/stock-planning?settings=forecast" + (branch ? "&branch=" + branch.id : "")}>Forecast settings</Link>}
@@ -69,7 +76,7 @@ export function InventoryNavigation({ slug, name, logo, canManage, pending, bran
         <path fill="#f5c870" d="M17 18 30 10.7v13L17 31z"/><path fill="#186047" d="m9 4.8 14 7.6-2 1.1L7 6z"/>
       </svg>}
       tools={<><span className={styles.company}>{name}</span>
-        {(overview || stock || count || log || pathname === inventory + "/products") && !!branches.length &&
+        {(overview || trace || stock || count || log || pathname === inventory + "/products") && !!branches.length &&
           <select value={log ? search.get("branch") ?? "" : branch?.id} onChange={e => changeBranch(e.target.value)} aria-label="Branch">
             {log && <option value="">All branches</option>}
             {log && !branch && search.get("branch") && <option value={search.get("branch")!}>{search.get("branch")}</option>}

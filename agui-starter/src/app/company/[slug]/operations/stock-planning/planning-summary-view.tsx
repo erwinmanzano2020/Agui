@@ -272,6 +272,7 @@ export function PlanningSummary({ slug, data, catalog, groups, initialGroup, ope
         {selected.members.map(m=><div key={m.item.id} className={css.pair}>
           {data.products.some(p=>p.id===m.item.id)?<button type="button" className={css.link}
             onClick={()=>{close();openProduct(m.item.id)}}>{m.item.name} →</button>:<span>{m.item.name}</span>}
+          <button type="button" className={css.link} onClick={()=>router.push("/company/"+slug+"/operations/inventory/trace?view=card&branch="+data.branch.id+"&product="+m.item.id)}>Stock Card</button>
           <DualLabel lines={planningLines([m],weights,summarizePlanning([m],group,data.today,weights)).stock}/>
         </div>)}
         {group && <GroupSettings slug={slug} group={group}/>}
