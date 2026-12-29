@@ -2104,6 +2104,11 @@ export interface Database {
         p_house: string; p_product: string; p_category: string; p_section: string; p_order: number;
         p_caption: string; p_base_whole: boolean; p_units: { label: string; factor: string; whole: boolean }[];
       }, undefined>;
+      operations_inventory_trace: FunctionDefinition<{ p_house: string; p_branch: string }, import("./operations-trace.types").InventoryTrace>;
+      operations_correct_output: FunctionDefinition<{
+        p_house: string; p_branch: string; p_work: string; p_product: string; p_request: string;
+        p_expected_output: number; p_expected_balance: number; p_target: number; p_reason: string;
+      }, string>;
       operations_movement_report: FunctionDefinition<{
         p_house: string; p_branch: string; p_kind: string; p_windows: { start_at: string; end_at: string }[];
       }, OperationsMovementLine[]>;

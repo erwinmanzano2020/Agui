@@ -6,6 +6,7 @@ import { DispatchForm } from "@/app/company/[slug]/operations/hq-station/send/di
 import ReceiveStockForm from "@/app/company/[slug]/operations/staff-station/receive-stock-form";
 import { ProcessingStation } from "@/app/company/[slug]/operations/hq-station/processing/processing-station";
 import { ReprintDispatch } from "@/app/company/[slug]/operations/reprint-dispatch";
+import { StationTouchFields } from "@/app/company/[slug]/operations/station-touch-fields";
 import { StationTask } from "@/app/company/[slug]/operations/station-task";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { BusinessMark } from "@/components/ui/business-mark";
@@ -25,7 +26,7 @@ export function DeviceStation({ slug, device }: { slug: string; device: Device }
   const home = `/hq-device/${slug}`;
   const returnHome = () => { setStage("home"); router.refresh(); };
 
-  if (!device) return <div data-movement-station className="agui-hq min-h-dvh"><main className="mx-auto max-w-md space-y-4 p-5 sm:py-20">
+  if (!device) return <div data-movement-station className="agui-hq min-h-dvh"><StationTouchFields/><main className="mx-auto max-w-md space-y-4 p-5 sm:py-20">
     <h1 className="text-3xl font-semibold">Pair Inventory Control Center</h1>
     <form action={pairAction} className="space-y-4 rounded-2xl border border-border bg-card p-5">
       <label className="block space-y-2">Pairing code
@@ -39,6 +40,7 @@ export function DeviceStation({ slug, device }: { slug: string; device: Device }
   const branchName = device.branches[0]?.name;
 
   return <div className="agui-hq min-h-dvh" data-hq-shell data-movement-station>
+    <StationTouchFields/>
     <div data-workspace-shell className="workspace-theme" data-brand-theme={resolveBrandTheme(device.branding?.theme)}>
     <div className={`${styles.page} ${styles.deviceIntro}`}>
     {stage === "home" && <main className={styles.stationHome}>

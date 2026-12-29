@@ -5,6 +5,7 @@ import type { PhysicalCountUnitWorkspace, PhysicalCountWorkspace } from "@/lib/d
 import Link from "next/link";
 import { WorkspacePanel } from "@/components/layout/workspace-frame";
 import { PhysicalCountForm, PhysicalCountReview } from "./count-form";
+import { StationTouchFields } from "../station-touch-fields";
 import { InventoryToolbar, InventoryWorkspace } from "../inventory-workspace";
 import styles from "../inventory-workspace.module.css";
 
@@ -48,7 +49,8 @@ export default async function PhysicalCountPage({ params, searchParams }: {
       </section>}
       <section><h2>Stock count</h2><a href="#count-stock">Count stock</a></section>
     </WorkspacePanel>
-    <div className={styles.content + " space-y-4"}>
+    <div data-count-entry className={styles.content + " space-y-4"}>
+      <StationTouchFields count/>
     {!data.branches.length && <p role="status">You need an assigned branch to count stock.</p>}
     {selected && data.canManage && <section id="pending-review" className="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-5">
       <h2 className="text-lg font-semibold">Pending review</h2>

@@ -259,7 +259,7 @@ export function StationQuantity({ options, initial, stock, quantityPrompt, amoun
             </label>
             {(origin === "mixed" || (Number(origin) > 0 && Number(origin) < boxCount)) &&
               <label className="block">Unweighed boxes first
-                <input className={stationControl} type="number" min={1} max={boxCount - 1}
+                <input className={stationControl} type="number" step={1} min={1} max={boxCount - 1}
                   value={origin === "mixed" ? "" : origin} onChange={(e) => setOrigin(e.target.value || "mixed")} />
               </label>}
             {origin === "unknown" && <p>Remaining boxes will need weight verification.</p>}

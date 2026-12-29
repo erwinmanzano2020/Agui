@@ -20,38 +20,39 @@ export function useStationScreen() {
 const letters = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
 const numbers = ["1234567890", "-./", "#+_"];
 
-function StationKeyboard({ query, setQuery, onDismiss, entry, searchLabel }: {
+export function StationKeyboard({ query, setQuery, onDismiss, entry, searchLabel }: {
   query: string;
   setQuery: (value: string) => void;
   onDismiss: () => void;
-  entry?: { label: string; actionLabel?: string; inputLabel?: string; onSave: (value: string) => void };
+  entry?: { allowClear?:boolean; limit?:number; numeric?:boolean; whole?:boolean; label: string; actionLabel?: string; inputLabel?: string; onSave: (value: string) => void };
   searchLabel?: { title: string; inputLabel: string };
 }) {
   const [showNumbers, setShowNumbers] = useState(false);
   const [shift, setShift] = useState(!!entry && !query);
   function append(character: string) {
-    setQuery((query + character).slice(0, entry ? 120 : undefined));
+    if (entry?.numeric && character==="." && query.includes(".")) return;
+    setQuery((query + character).slice(0, entry ? entry.limit ?? 120 : undefined));
     if (entry && /[A-Z]/.test(character)) setShift(false);
   }
   const keyStyle = "min-h-11 min-w-0 flex-1 rounded-md border border-border bg-card px-1 font-semibold active:bg-muted";
 
   return <StationDialog title={entry?.label ?? searchLabel?.title ?? "Search products"} onDismiss={onDismiss}>
-    <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); if (entry) { if (query.trim()) entry.onSave(query.trim()); } else onDismiss(); }}>
+    <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); if (entry) { if (entry.allowClear || query.trim()) entry.onSave(query.trim()); } else onDismiss(); }}>
       <input type={entry ? "text" : "search"} aria-label={entry ? entry.inputLabel ?? "Name" : searchLabel?.inputLabel ?? "Search product names"} className={stationControl} value={query}
-        maxLength={entry ? 120 : undefined} autoComplete={entry ? "off" : undefined}
+        maxLength={entry ? entry.limit ?? 120 : undefined} autoComplete={entry ? "off" : undefined}
         inputMode="none" data-dialog-initial-focus onChange={(event) => setQuery(event.target.value)} />
-      {(showNumbers && entry ? [numbers[0], "-./'", "#+_"] : showNumbers ? numbers : letters).map((row) => <div className="flex gap-1" key={row}>
+      {(entry?.numeric ? ["789","456","123",entry.whole?"0":"0."] : showNumbers && entry ? [numbers[0], "-./'", "#+_,:"] : showNumbers ? numbers : letters).map((row) => <div className="flex gap-1" key={row}>
         {[...row].map((character) => <button type="button" key={character} className={keyStyle}
           onClick={() => append(shift ? character : character.toLowerCase())}>{entry && !shift ? character.toLowerCase() : character}</button>)}
       </div>)}
       <div className="flex flex-wrap gap-1">
-        {entry && !showNumbers && <button type="button" className={stationSecondary} aria-pressed={shift} onClick={() => setShift(!shift)}>Shift</button>}
-        <button type="button" className={stationSecondary} onClick={() => setShowNumbers(!showNumbers)}>{showNumbers ? "ABC" : "123"}</button>
-        <button type="button" className={stationSecondary} onClick={() => setQuery("")}>Clear</button>
-        <button type="button" className={keyStyle} onClick={() => append(" ")}>Space</button>
+        {entry && !entry.numeric && !showNumbers && <button type="button" className={stationSecondary} aria-pressed={shift} onClick={() => setShift(!shift)}>Shift</button>}
+        {!entry?.numeric && <button type="button" className={stationSecondary} onClick={() => setShowNumbers(!showNumbers)}>{showNumbers ? "ABC" : "123"}</button>}
+        <button type="button" className={stationSecondary} onClick={() => { setQuery(""); setShift(!!entry); }}>Clear</button>
+        {!entry?.numeric && <button type="button" className={keyStyle} onClick={() => append(" ")}>Space</button>}
         <button type="button" className={stationSecondary} aria-label={entry ? "Delete last character" : "Delete search character"} onClick={() => setQuery(query.slice(0, -1))}>⌫</button>
       </div>
-      <button className={stationPrimary + " w-full"} disabled={!!entry && !query.trim()}>{entry ? entry.actionLabel ?? "Use name" : "Show results"}</button>
+      <button className={stationPrimary + " w-full"} disabled={!!entry && ((!entry.allowClear && !query.trim()) || (!!entry.numeric && !!query && !(entry.whole ? /^\d+$/ : /^\d+(\.\d{1,3})?$/).test(query)))}>{entry ? entry.actionLabel ?? "Use name" : "Show results"}</button>
     </form>
   </StationDialog>;
 }
